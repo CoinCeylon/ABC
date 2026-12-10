@@ -12,15 +12,16 @@ export ledger usedInvoices: Set<Bytes<32>>;
 export struct Invoice {
   supplier: Bytes<32>;
   buyer: Bytes<32>;
+  invoiceNumber: Bytes<32>;
   amount: Uint<64>;
   dueDays: Uint<16>;
-  salt: Bytes<32>;
 }
 
 witness invoiceDetails(): Invoice;
+witness buyerSecretKey(): Bytes<32>;
 
-export pure circuit invoiceId(inv: Invoice): Bytes<32> {
-  return persistentHash<Invoice>(inv);
+export pure circuit invoiceId(inv: Invoice, sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<4, Bytes<32>>>([pad(32, "invoicefi:invoice:"), inv.supplier, inv.invoiceNumber, sk]);
 }
 
 export circuit confirmInvoice(): Bytes<32> {
@@ -28,7 +29,7 @@ export circuit confirmInvoice(): Bytes<32> {
   assert(inv.amount > 0, "Amount must be positive");
   assert(inv.dueDays <= 120, "Due date is more than 120 days away");
 
-  const id = disclose(invoiceId(inv));
+  const id = disclose(invoiceId(inv, buyerSecretKey()));
   assert(!usedInvoices.member(id), "Invoice already registered");
   usedInvoices.insert(id);
   return id;

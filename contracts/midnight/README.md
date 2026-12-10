@@ -14,7 +14,7 @@ compact compile contracts/midnight/invoice.compact midnight-service/managed/invo
 ## Circuits
 - `addBuyer(pk)`: admin only. Adds a buyer public key to `approvedBuyers`.
 - `confirmInvoice()`: buyer only. Private inputs come from witnesses. Returns the 32-byte invoice id (also the Cardano token name).
-- Pure helpers available in TypeScript as `pureCircuits`: `invoiceId(inv)`, `buyerKey(sk)`, `adminKey(sk)`.
+- Pure helpers available in TypeScript as `pureCircuits`: `invoiceId(inv, buyerSecretKey)`, `buyerKey(sk)`, `adminKey(sk)`.
 
 ## Witnesses (TypeScript side)
 Each witness returns `[privateState, value]`:

@@ -22,9 +22,9 @@ export ledger invoiceBand: Map<Bytes<32>, Uint<8>>;               // id -> amoun
 export struct Invoice {
   supplier: Bytes<32>;   // supplier id (hash of their Cardano address)
   buyer: Bytes<32>;      // buyer public key = buyerKey(buyer secret key)
+  invoiceNumber: Bytes<32>; // hash of the supplier's own invoice number
   amount: Uint<64>;      // face value in LKR
   dueDays: Uint<16>;     // days until payment is due
-  salt: Bytes<32>;       // random, so the id can't be guessed from the details
 }
 
 // ---------- witnesses (private inputs, implemented in TypeScript) ----------
@@ -34,8 +34,11 @@ witness invoiceDetails(): Invoice;
 witness buyerPath(pk: Bytes<32>): MerkleTreePath<10, Bytes<32>>;
 
 // ---------- helpers (pure circuits are also exported to TypeScript as pureCircuits) ----------
-export pure circuit invoiceId(inv: Invoice): Bytes<32> {
-  return persistentHash<Invoice>(inv);
+// The id identifies the invoice itself (supplier + invoice number), not its amount, so changing
+// the amount can't sneak the same invoice through twice. The buyer's secret key makes the id
+// impossible for outsiders to guess, and the same buyer always gets the same id for it.
+export pure circuit invoiceId(inv: Invoice, sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<4, Bytes<32>>>([pad(32, "invoicefi:invoice:"), inv.supplier, inv.invoiceNumber, sk]);
 }
 
 export pure circuit buyerKey(sk: Bytes<32>): Bytes<32> {
@@ -65,7 +68,8 @@ export circuit addBuyer(pk: Bytes<32>): [] {
 
 // The buyer confirms an invoice without revealing it. Returns the invoice id.
 export circuit confirmInvoice(): Bytes<32> {
-  const pk = buyerKey(buyerSecretKey());
+  const sk = buyerSecretKey();
+  const pk = buyerKey(sk);
 
   // 1. Approved buyer: a valid path from MY key to a known root.
   //    The leaf check matters: without it, any valid path in the tree would pass.
@@ -81,7 +85,7 @@ export circuit confirmInvoice(): Bytes<32> {
   assert(inv.dueDays <= 120, "Due date is more than 120 days away");
 
   // 3. Never confirmed before, so it can never be financed twice.
-  const id = disclose(invoiceId(inv));
+  const id = disclose(invoiceId(inv, sk));
   assert(!usedInvoices.member(id), "Invoice already registered");
   usedInvoices.insert(id);
 
