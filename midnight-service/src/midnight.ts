@@ -131,7 +131,7 @@ export async function readLedger() {
 }
 
 async function call(circuitId: InvoiceCircuits, args: unknown[], pending?: Invoice) {
-  await providers.privateStateProvider.set(PRIVATE_STATE_ID, { ...basePrivateState(), pending });
+  await providers.privateStateProvider.forContract(contractAddress()).set(PRIVATE_STATE_ID, { ...basePrivateState(), pending });
   return submitCallTx(providers, {
     compiledContract: CompiledInvoiceContract,
     contractAddress: contractAddress(),
