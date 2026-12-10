@@ -1,0 +1,18 @@
+{
+  "_note": "All companies are fictional demo data.",
+  "suppliers": [
+    { "id": "sup-1", "name": "Lanka Packaging (Pvt) Ltd", "sector": "Cardboard boxes and packaging", "city": "Kelaniya" },
+    { "id": "sup-2", "name": "Green Valley Spices", "sector": "Ground spices and curry powders", "city": "Matale" },
+    { "id": "sup-3", "name": "Ruhuna Fresh Produce", "sector": "Vegetables and fruit", "city": "Matara" }
+  ],
+  "buyers": [
+    { "id": "buy-1", "name": "Ceylon Fresh Supermarkets", "grade": "A", "paymentTermsDays": 90 },
+    { "id": "buy-2", "name": "Island Foods Manufacturing", "grade": "B", "paymentTermsDays": 60 }
+  ],
+  "invoices": [
+    { "localId": "inv-0001", "supplier": "sup-1", "buyer": "buy-1", "faceValue": 1000000, "dueDays": 90, "status": "DRAFT", "description": "4,000 printed cartons" },
+    { "localId": "inv-0002", "supplier": "sup-2", "buyer": "buy-1", "faceValue": 450000, "dueDays": 75, "status": "LISTED", "description": "Curry powder, 900 kg" },
+    { "localId": "inv-0003", "supplier": "sup-3", "buyer": "buy-2", "faceValue": 2400000, "dueDays": 60, "status": "FUNDED", "description": "Weekly produce supply, November" },
+    { "localId": "inv-0004", "supplier": "sup-1", "buyer": "buy-2", "faceValue": 780000, "dueDays": 45, "status": "LISTED", "description": "Shipping boxes, 2,600 units" }
+  ]
+}

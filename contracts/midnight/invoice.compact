@@ -1,0 +1,91 @@
+// InvoiceRegistry: private invoice confirmation with a no-double-financing registry.
+//
+// A buyer proves, without revealing who it is or the invoice details, that:
+//   1. it is an approved buyer (Merkle membership, only the tree root is revealed),
+//   2. the invoice is addressed to it,
+//   3. the amount is positive and the due date is within 120 days,
+//   4. the invoice has never been confirmed before.
+// Only the invoice id (a hash) and a rough amount band become public.
+// The same 32-byte id is used as the invoice token name on Cardano.
+
+pragma language_version 0.29;
+
+import CompactStandardLibrary;
+
+// ---------- public ledger (anyone can read) ----------
+export ledger admin: Bytes<32>;                                   // hash of the platform admin key
+export ledger approvedBuyers: HistoricMerkleTree<10, Bytes<32>>;  // buyer public keys (up to 1024)
+export ledger usedInvoices: Set<Bytes<32>>;                       // ids already confirmed
+export ledger invoiceBand: Map<Bytes<32>, Uint<8>>;               // id -> amount band 1/2/3
+
+// ---------- the invoice (private) ----------
+export struct Invoice {
+  supplier: Bytes<32>;   // supplier id (hash of their Cardano address)
+  buyer: Bytes<32>;      // buyer public key = buyerKey(buyer secret key)
+  amount: Uint<64>;      // face value in LKR
+  dueDays: Uint<16>;     // days until payment is due
+  salt: Bytes<32>;       // random, so the id can't be guessed from the details
+}
+
+// ---------- witnesses (private inputs, implemented in TypeScript) ----------
+witness buyerSecretKey(): Bytes<32>;
+witness adminSecretKey(): Bytes<32>;
+witness invoiceDetails(): Invoice;
+witness buyerPath(pk: Bytes<32>): MerkleTreePath<10, Bytes<32>>;
+
+// ---------- helpers (pure circuits are also exported to TypeScript as pureCircuits) ----------
+export pure circuit invoiceId(inv: Invoice): Bytes<32> {
+  return persistentHash<Invoice>(inv);
+}
+
+export pure circuit buyerKey(sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "invoicefi:buyer:"), sk]);
+}
+
+export pure circuit adminKey(sk: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "invoicefi:admin:"), sk]);
+}
+
+pure circuit bandOf(amount: Uint<64>): Uint<8> {
+  return amount < 500000 ? 1 : (amount < 2000000 ? 2 : 3);
+}
+
+// ---------- deployment ----------
+constructor(adminKeyHash: Bytes<32>) {
+  admin = disclose(adminKeyHash);
+}
+
+// ---------- circuits ----------
+
+// Platform approves a buyer company. Only the admin can call it.
+export circuit addBuyer(pk: Bytes<32>): [] {
+  assert(adminKey(adminSecretKey()) == admin, "Only the platform can add buyers");
+  approvedBuyers.insert(disclose(pk));
+}
+
+// The buyer confirms an invoice without revealing it. Returns the invoice id.
+export circuit confirmInvoice(): Bytes<32> {
+  const pk = buyerKey(buyerSecretKey());
+
+  // 1. Approved buyer: a valid path from MY key to a known root.
+  //    The leaf check matters: without it, any valid path in the tree would pass.
+  const path = buyerPath(pk);
+  assert(path.leaf == pk, "Path is not for this buyer");
+  assert(approvedBuyers.checkRoot(disclose(merkleTreePathRoot<10, Bytes<32>>(path))),
+         "Buyer is not approved");
+
+  // 2. The invoice is addressed to me and follows the rules.
+  const inv = invoiceDetails();
+  assert(inv.buyer == pk, "This invoice is not addressed to this buyer");
+  assert(inv.amount > 0, "Amount must be positive");
+  assert(inv.dueDays <= 120, "Due date is more than 120 days away");
+
+  // 3. Never confirmed before, so it can never be financed twice.
+  const id = disclose(invoiceId(inv));
+  assert(!usedInvoices.member(id), "Invoice already registered");
+  usedInvoices.insert(id);
+
+  // 4. Publish only the id and a rough amount band.
+  invoiceBand.insert(id, disclose(bandOf(inv.amount)));
+  return id;
+}
