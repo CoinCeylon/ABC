@@ -17,6 +17,8 @@ contracts/cardano/build/
 
 # runtime data
 uploads/
+app/data/invoices.json
+app/data/invoices.json.tmp
 deployment.json
 
 # OS / editor
