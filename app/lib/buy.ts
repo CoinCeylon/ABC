@@ -17,6 +17,8 @@ import {
   PLATFORM_ADDR,
   TLKR,
   assertCardanoConfigured,
+  fixScriptDataHash,
+  nonCollateralUtxos,
 } from "./cardano";
 
 function resolveSupplierAddressFromDatum(
@@ -76,6 +78,7 @@ export async function buy(
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
+    .setNetwork("preprod")
     .spendingPlutusScriptV3()
     .txIn(
       listing.input.txHash,
@@ -96,10 +99,11 @@ export async function buy(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(await wallet.getUtxos())
+    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
     .complete();
 
-  const signedTx = await wallet.signTx(tx.txHex, true);
+  const fixedHex = await fixScriptDataHash(tx.txHex);
+  const signedTx = await wallet.signTx(fixedHex, true);
   return wallet.submitTx(signedTx);
 }
 
@@ -126,6 +130,7 @@ export async function cancelListing(
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
+    .setNetwork("preprod")
     .spendingPlutusScriptV3()
     .txIn(
       listing.input.txHash,
@@ -144,9 +149,10 @@ export async function cancelListing(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(await wallet.getUtxos())
+    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
     .complete();
 
-  const signedTx = await wallet.signTx(tx.txHex, true);
+  const fixedHex = await fixScriptDataHash(tx.txHex);
+  const signedTx = await wallet.signTx(fixedHex, true);
   return wallet.submitTx(signedTx);
 }

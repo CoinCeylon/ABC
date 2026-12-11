@@ -11,6 +11,8 @@ import {
   INVOICE_POLICY,
   MARKET_ADDR,
   assertCardanoConfigured,
+  fixScriptDataHash,
+  nonCollateralUtxos,
 } from "./cardano";
 
 export async function mintAndList(
@@ -64,6 +66,7 @@ export async function mintAndList(
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
+    .setNetwork("preprod")
     .mintPlutusScriptV3()
     .mint("1", INVOICE_POLICY, invoiceId) // token name = 32-byte invoice id (64 hex)
     .mintingScript(nftCode)
@@ -78,9 +81,10 @@ export async function mintAndList(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(await wallet.getUtxos())
+    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
     .complete();
 
-  const signedTx = await wallet.signTx(tx.txHex);
+  const fixedHex = await fixScriptDataHash(tx.txHex);
+  const signedTx = await wallet.signTx(fixedHex);
   return wallet.submitTx(signedTx); // returns the tx hash
 }

@@ -23,6 +23,7 @@ export async function repay(
 
   const tx = new MeshTxBuilder({ fetcher: provider });
   await tx
+    .setNetwork("preprod")
     .txOut(REPAY_ADDR, [{ unit: TLKR, quantity: String(faceValue) }])
     .txOutInlineDatumValue(mConStr0([invoiceId])) // RepayDatum
     .changeAddress(changeAddr)

@@ -13,6 +13,8 @@ import {
   nftCode,
   INVOICE_POLICY,
   assertCardanoConfigured,
+  fixScriptDataHash,
+  nonCollateralUtxos,
 } from "./cardano";
 
 export async function findRepayUtxo(
@@ -61,6 +63,7 @@ export async function redeem(
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
+    .setNetwork("preprod")
     .spendingPlutusScriptV3()
     .txIn(
       payment.input.txHash,
@@ -82,9 +85,10 @@ export async function redeem(
       col.output.address
     )
     .changeAddress(me) // the faceValue tLKR lands here
-    .selectUtxosFrom(await wallet.getUtxos())
+    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
     .complete();
 
-  const signedTx = await wallet.signTx(tx.txHex, true);
+  const fixedHex = await fixScriptDataHash(tx.txHex);
+  const signedTx = await wallet.signTx(fixedHex, true);
   return wallet.submitTx(signedTx);
 }

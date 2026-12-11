@@ -1,7 +1,6 @@
 // scripts/mint-tlkr.ts : run once on Thursday or Friday.
 // Creates 50,000,000 tLKR in the platform wallet and prints env vars for app/.env.local.
-import path from "node:path";
-import dotenv from "dotenv";
+// Run: app\node_modules\.bin\tsx --env-file=app/.env.local scripts/mint-tlkr.ts
 import {
   MeshWallet,
   MeshTxBuilder,
@@ -9,10 +8,8 @@ import {
   resolveScriptHash,
   stringToHex,
   deserializeAddress,
-} from "@meshsdk/core";
+} from "../app/node_modules/@meshsdk/core";
 import { provider, explorerTxUrl } from "../app/lib/cardano";
-
-dotenv.config({ path: path.resolve(process.cwd(), "app/.env.local") });
 
 async function main() {
   const mnemonic = process.env.PLATFORM_MNEMONIC;

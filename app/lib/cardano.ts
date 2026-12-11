@@ -5,7 +5,9 @@ import {
   resolveScriptHash,
   serializePlutusScript,
   stringToHex,
+  type UTxO,
 } from "@meshsdk/core";
+import { csl } from "@meshsdk/core-csl";
 import blueprint from "../../contracts/cardano/plutus.json";
 
 const DUMMY_56_HEX = "0".repeat(56);
@@ -68,6 +70,54 @@ export function explorerTxUrl(txHash: string): string {
 
 export function explorerAddressUrl(address: string): string {
   return `https://preprod.cardanoscan.io/address/${address}`;
+}
+
+let cachedPlutusV3CostModel: number[] | null = null;
+
+async function getPlutusV3CostModel(): Promise<number[]> {
+  if (cachedPlutusV3CostModel) return cachedPlutusV3CostModel;
+  const params = (await provider.get("epochs/latest/parameters")) as {
+    cost_models_raw?: { PlutusV3?: number[] };
+  };
+  const v3 = params?.cost_models_raw?.PlutusV3;
+  if (!Array.isArray(v3) || v3.length === 0) {
+    throw new Error("Could not fetch PlutusV3 cost model from Blockfrost");
+  }
+  cachedPlutusV3CostModel = v3;
+  return v3;
+}
+
+/**
+ * Recompute Conway script_data_hash using Preprod's live PlutusV3 cost model
+ * (Preprod upgraded to 350 PlutusV3 cost-model entries, newer than Mesh 1.8.14's built-in table).
+ */
+export async function fixScriptDataHash(txHex: string): Promise<string> {
+  const cslTx = csl.Transaction.from_hex(txHex);
+  const ws = cslTx.witness_set();
+  const redeemers = ws.redeemers();
+  if (!redeemers) return txHex;
+
+  const v3 = await getPlutusV3CostModel();
+  const cm = csl.CostModel.new();
+  v3.forEach((val, idx) => cm.set(idx, csl.Int.from_str(String(val))));
+  const cms = csl.Costmdls.new();
+  cms.insert(csl.Language.new_plutus_v3(), cm);
+
+  const body = cslTx.body();
+  const hash = csl.hash_script_data(redeemers, cms, ws.plutus_data());
+  body.set_script_data_hash(hash);
+  return csl.Transaction.new(body, ws, cslTx.auxiliary_data()).to_hex();
+}
+
+export function nonCollateralUtxos(utxos: UTxO[], col: UTxO): UTxO[] {
+  const filtered = utxos.filter(
+    (u) =>
+      !(
+        u.input.txHash === col.input.txHash &&
+        u.input.outputIndex === col.input.outputIndex
+      )
+  );
+  return filtered.length > 0 ? filtered : utxos;
 }
 
 // Apply the validator parameters, then hash / address them (Plutus V3)
