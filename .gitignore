@@ -6,6 +6,7 @@
 *.mnemonic
 private-state/
 midnight-level-db/
+.wallet-state/
 
 # dependencies and builds
 node_modules/

@@ -6,7 +6,7 @@
 //                               -> { id, band, txId }   or 400 { error }
 //   GET  /status/:id            -> { id, confirmed, band }
 import express from 'express';
-import { init, addBuyer, buyerPublicKey, confirmInvoice, contractAddress, status, logger } from './midnight.js';
+import { init, addBuyer, buyerPublicKey, confirmInvoice, contractAddress, status, logger, saveProgress, stop } from './midnight.js';
 import { fromHex, invoiceNumberHash, requireEnv, supplierId, toHex } from './util.js';
 
 const app = express();
@@ -28,7 +28,23 @@ function errorText(e: unknown): string {
   return known ?? msg;
 }
 
-app.get('/health', (_req, res) => {
+// The SDK wraps the real failure in `cause` (sometimes several levels deep): log the whole chain.
+function causeChain(e: unknown): string {
+  const parts: string[] = [];
+  let cur: unknown = e;
+  for (let depth = 0; cur && depth < 6; depth++) {
+    if (cur instanceof Error) {
+      parts.push(`${cur.name}: ${cur.message}`);
+      cur = (cur as { cause?: unknown }).cause;
+    } else {
+      parts.push(typeof cur === 'object' ? JSON.stringify(cur, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)) : String(cur));
+      break;
+    }
+  }
+  return parts.join('\n  caused by: ');
+}
+
+app.get('/health',(_req, res) => {
   let address: string | null = null;
   try { address = contractAddress(); } catch { /* not deployed yet */ }
   res.json({ ok: true, contractAddress: address });
@@ -61,7 +77,7 @@ app.post('/confirm', async (req, res) => {
     });
     res.json(out);
   } catch (e) {
-    logger.warn(`confirm failed: ${e instanceof Error ? e.message : String(e)}`);
+    logger.warn(`confirm failed: ${causeChain(e)}`);
     res.status(400).json({ error: errorText(e) });
   }
 });
@@ -76,4 +92,18 @@ app.get('/status/:id', async (req, res) => {
 
 const port = Number(process.env['PORT'] ?? 4000);
 await init();
-app.listen(port, () => logger.info(`midnight-service listening on http://localhost:${port}`));
+const server = app.listen(port, () => logger.info(`midnight-service listening on http://localhost:${port}`));
+
+// Keep the saved wallet progress fresh, and save it on Ctrl-C so the next start is quick.
+const saver = setInterval(() => void saveProgress().catch(() => undefined), 5 * 60_000);
+let closing = false;
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    if (closing) return;
+    closing = true;
+    logger.info('Shutting down: saving wallet progress...');
+    clearInterval(saver);
+    server.close();
+    stop().finally(() => process.exit(0));
+  });
+}

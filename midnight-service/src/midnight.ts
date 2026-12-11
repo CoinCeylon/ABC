@@ -15,7 +15,7 @@ import type { MidnightProviders } from '@midnightntwrk/midnight-js-types';
 import { type EnvironmentConfiguration, waitForFunds } from '@midnightntwrk/testkit-js';
 
 import { getConfig } from './config.js';
-import { buildWallet, syncWallet, type MidnightWalletProvider, type WalletSecret } from './wallet.js';
+import { buildWallet, saveWalletState, syncWallet, type MidnightWalletProvider, type WalletSecret } from './wallet.js';
 import {
   CompiledInvoiceContract,
   ledger,
@@ -99,8 +99,15 @@ export async function init(): Promise<void> {
   logger.info(`Midnight providers ready on '${network}'`);
 }
 
+/** Save the wallet's sync progress so the next start resumes quickly. */
+export async function saveProgress(): Promise<void> {
+  if (wallet) await saveWalletState(wallet);
+}
+
 export async function stop(): Promise<void> {
-  if (wallet) await wallet.stop();
+  if (!wallet) return;
+  await saveWalletState(wallet).catch((e) => logger.warn(`Could not save wallet progress: ${String(e)}`));
+  await wallet.stop();
 }
 
 export function contractAddress(): string {

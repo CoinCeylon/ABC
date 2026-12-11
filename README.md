@@ -99,6 +99,7 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 | `docs/` | Business, architecture, demo script | Person B |
 
 ## Running locally
+More detail: [docs/architecture.md](docs/architecture.md) (how the parts fit, what is public and private) and [docs/demo-script.md](docs/demo-script.md) (the demo flow).
 
 ### 1. Prerequisites
 - **Node.js 22+** and npm/yarn
@@ -127,8 +128,14 @@ corepack enable && yarn install
 yarn compile
 yarn proof:up
 cp .env.example .env   # fill in Midnight seed, ADMIN_SK, DEMO_BUYER_SK, password
-yarn deploy
-yarn start
+yarn check:offline     # invoice-id and pricing rules, no network needed
+yarn wallet            # prints the platform wallet address
+```
+Send some tNIGHT to that address from Lace (get it from the [Preview faucet](https://faucet.preview.midnight.network/)), then run `yarn wallet` again. It registers the tNIGHT to generate tDUST, which pays Midnight fees. The first sync of a new wallet reads the whole chain and can take a few hours; progress is saved, so a stopped run resumes.
+```bash
+yarn deploy            # deploys InvoiceRegistry, approves the demo buyer
+yarn start             # API on http://localhost:4000
+yarn check:live        # second terminal: confirm an invoice, then prove a duplicate is rejected
 ```
 
 ### 4. Next.js web app (port 3000)

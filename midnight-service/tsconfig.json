@@ -12,7 +12,7 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".."
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts"]
 }

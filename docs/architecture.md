@@ -1,0 +1,130 @@
+# Architecture
+
+Private invoice financing runs on two chains with one job each:
+
+- **Midnight** answers "is this invoice real, confirmed by an approved buyer, and never financed before?" without revealing the invoice.
+- **Cardano** holds the invoice as a token that an investor can buy, and pays out automatically when the buyer repays.
+
+A small platform backend connects them, and it only acts on Cardano after Midnight has said yes.
+
+## Components
+
+```mermaid
+flowchart LR
+  subgraph People
+    S[Supplier]:::p
+    B[Buyer]:::p
+    I[Investor]:::p
+  end
+  subgraph Platform
+    UI[Next.js screens]
+    API[Next.js API routes<br/>app/app/api]
+    ST[(invoices.json<br/>+ PDFs, off-chain)]
+    MS[midnight-service<br/>Node, port 4000]
+    PS[Proof server<br/>Docker, port 6300]
+  end
+  subgraph Midnight Preview
+    MC[InvoiceRegistry<br/>Compact contract]
+  end
+  subgraph Cardano Preprod
+    NFT[invoice_nft policy]
+    MK[market validator]
+    RP[repay validator]
+  end
+  S & B & I --> UI --> API
+  API --> ST
+  API -->|confirm / status| MS
+  MS -->|build proof| PS
+  MS -->|tx + ledger reads| MC
+  API -->|mint + list| NFT --> MK
+  I -->|buy| MK
+  B -->|repay face value| RP
+  I -->|burn token, collect| RP
+  classDef p fill:#fff,stroke:#999
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Next.js screens | `app/` | Supplier upload, buyer confirm, investor market, repay and collect |
+| API routes | `app/app/api/` | Validates input, keeps the off-chain record, runs the Midnight-then-Cardano bridge |
+| Invoice store | `app/lib/store.ts` | JSON file with the full invoice record and allowed status moves; PDFs stay on disk |
+| midnight-service | `midnight-service/` | Holds the platform's Midnight wallet, builds zero-knowledge proofs, submits transactions, reads the public registry |
+| Proof server | Docker `midnightntwrk/proof-server:9.0.2` | Generates the proofs locally, so private inputs never leave the machine |
+| InvoiceRegistry | `contracts/midnight/invoice.compact` | Approved-buyer list, used-invoice registry, amount bands |
+| Cardano validators | `contracts/cardano/` | Invoice token policy, market (buy splits payment to supplier and platform), repay (pays the token holder) |
+
+## The invoice's journey
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT: supplier uploads
+  DRAFT --> CONFIRMED: buyer's ZK proof accepted on Midnight
+  DRAFT --> REJECTED: proof refused (e.g. already registered)
+  CONFIRMED --> LISTED: token minted and put in market contract
+  LISTED --> FUNDED: investor buys; supplier paid in the same tx
+  FUNDED --> REPAID: buyer pays face value into repay contract
+  REPAID --> CLOSED: holder burns token and collects
+```
+
+The store refuses any other move (`canMove` in `app/lib/store.ts`), so a screen can't skip a step.
+
+### Confirm: the bridge (`POST /api/invoices/:localId/confirm`)
+1. **Midnight first.** The API asks midnight-service to run `confirmInvoice`. The service puts the invoice in the contract's private state, the proof server builds a proof, and the transaction goes to Midnight Preview.
+2. **Check the public registry.** The API reads `/status/:id` and continues only if the registry shows the id as confirmed.
+3. **Cardano second.** Only then is the invoice token minted with the Midnight id as its token name and listed at the computed price.
+
+If step 3 fails, the invoice stays `CONFIRMED` and the same call retries only the Cardano step. The Midnight step never runs twice for one invoice, and if it did, the contract would refuse it.
+
+## What the Midnight contract proves
+
+`confirmInvoice()` takes no public arguments. Everything comes from private witnesses, and the circuit checks:
+
+| Check | Error if it fails |
+|---|---|
+| The caller holds the secret key of a buyer in the approved-buyer Merkle tree | `Buyer is not approved` / `Path is not for this buyer` |
+| The invoice is addressed to that buyer | `This invoice is not addressed to this buyer` |
+| Amount is above 0 | `Amount must be positive` |
+| Due date is at most 120 days away | `Due date is more than 120 days away` |
+| This invoice id has never been registered | `Invoice already registered` |
+
+Then it publishes two things: the invoice id into `usedInvoices`, and the amount band (1, 2 or 3) into `invoiceBand`.
+
+### The invoice id
+`id = persistentHash("invoicefi:invoice:", supplier, invoiceNumber, buyerSecretKey)`
+
+- **Same invoice, same id.** Uploading it again, even with a different amount or due date, gives the same id, so the registry rejects it. This is the double-financing check.
+- **Outsiders can't compute ids.** The buyer's secret key is part of the hash, so nobody can test "did supplier X invoice buyer Y?" against the public registry.
+- `supplier` is SHA-256 of the supplier's Cardano address; `invoiceNumber` is SHA-256 of the supplier's own number, trimmed and upper-cased.
+
+`yarn check:offline` in `midnight-service/` tests these rules.
+
+## What is public and what stays private
+
+| Data | Midnight | Cardano | Platform only |
+|---|---|---|---|
+| Buyer and supplier names | no | no | yes |
+| Invoice number, description, PDF | no | no | yes |
+| Exact amount | no | price and face value of the listed token | yes |
+| Amount band (under 500k / 500k–2M / 2M+) | yes | no | yes |
+| Invoice id (fingerprint) | yes | yes, as the token name | yes |
+| Approved buyers | Merkle root and hashed public keys only | no | yes |
+| Supplier's Cardano address | no (only its hash, inside the proof) | yes, it receives the payment | yes |
+
+The investor market (`GET /api/market`) strips names, invoice numbers, descriptions and PDFs before anything reaches the screen.
+
+## Trust and its limits (prototype)
+
+- **Demo buyer key.** In the prototype the demo buyer's secret key lives in midnight-service (`DEMO_BUYER_SK`), so the platform makes the buyer's proof. In production each buyer proves from its own wallet and the platform never sees the key.
+- **The bridge is the platform.** Cardano can't read Midnight state yet, so the platform reads the Midnight registry and then mints. The registry is public, so anyone can check that every minted token name is a registered Midnight id. When a trustless bridge exists, this step can move on-chain.
+- **One transaction at a time.** midnight-service queues Midnight transactions (`serial` in `src/util.ts`) so they don't compete for the same wallet coins.
+
+## Networks and versions
+
+| Item | Value |
+|---|---|
+| Midnight network | Preview (indexer `indexer.preview.midnight.network/api/v4`) |
+| Cardano network | Preprod |
+| Compact compiler | 0.37.0 |
+| Midnight.js | 6.0.0, wallet SDK 2.0.1 |
+| Proof server | `midnightntwrk/proof-server:9.0.2` |
+| Fees | Midnight: tDUST, generated by tNIGHT registered for DUST. Cardano: test ADA |

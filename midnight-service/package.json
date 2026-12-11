@@ -11,8 +11,11 @@
     "compile:minimal": "compact compile ../contracts/midnight/invoice-minimal.compact managed/invoice",
     "proof:up": "docker run -d --name proof-server -p 127.0.0.1:6300:6300 midnightntwrk/proof-server:9.0.2",
     "proof:down": "docker rm -f proof-server",
+    "wallet": "vite-node scripts/wallet.ts",
     "deploy": "vite-node scripts/deploy.ts",
     "start": "vite-node src/server.ts",
+    "check:offline": "vite-node scripts/offline-check.ts",
+    "check:live": "vite-node scripts/live-check.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
