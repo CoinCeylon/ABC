@@ -3,7 +3,14 @@ import path from "node:path";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["@sidan-lab/sidan-csl-rs-nodejs"],
+  // Load the Cardano libraries with Node on the server instead of bundling them: bundled, their
+  // top-level-await chunks break the dev server's chunk loader on the second page it compiles.
+  serverExternalPackages: [
+    "@sidan-lab/sidan-csl-rs-nodejs",
+    "@meshsdk/core",
+    "@meshsdk/core-csl",
+    "@meshsdk/core-cst",
+  ],
   webpack: (config, { isServer }) => {
     config.experiments = {
       ...config.experiments,
