@@ -109,6 +109,51 @@ export async function fixScriptDataHash(txHex: string): Promise<string> {
   return csl.Transaction.new(body, ws, cslTx.auxiliary_data()).to_hex();
 }
 
+type BrowserWalletLike = {
+  getCollateral(): UTxO[] | Promise<UTxO[]>;
+  getUtxos(): UTxO[] | Promise<UTxO[]>;
+  getChangeAddress(): string | Promise<string>;
+  getUsedAddresses(): string[] | Promise<string[]>;
+};
+
+/**
+ * The wallet's coins as the chain sees them right now. Lace can keep listing coins it already spent
+ * for a minute or two after a transaction, which makes the next transaction fail with "All inputs are
+ * spent", so read the wallet's addresses from Blockfrost instead. Falls back to the wallet's own list.
+ */
+export async function freshUtxos(wallet: BrowserWalletLike): Promise<UTxO[]> {
+  const addrs = new Set<string>([
+    await wallet.getChangeAddress(),
+    ...(await Promise.resolve(wallet.getUsedAddresses()).catch(() => [] as string[])),
+  ]);
+  const lists = await Promise.all(
+    [...addrs].map((a) => provider.fetchAddressUTxOs(a).catch(() => [] as UTxO[]))
+  );
+  const all = lists.flat();
+  return all.length > 0 ? all : await wallet.getUtxos();
+}
+
+/**
+ * Collateral for a script transaction. Uses the wallet's own collateral setting when it has one;
+ * otherwise (some Lace versions have no Collateral setting) picks the smallest ADA-only UTxO of at
+ * least 5 tADA from the wallet. Collateral is only taken if a script fails, which our validators
+ * are checked against before submitting.
+ */
+export async function pickCollateral(wallet: BrowserWalletLike): Promise<UTxO> {
+  const set = await Promise.resolve()
+    .then(() => wallet.getCollateral())
+    .catch(() => [] as UTxO[]);
+  if (set[0]) return set[0];
+  const adaOnly = (await freshUtxos(wallet))
+    .filter((u) => u.output.amount.length === 1 && u.output.amount[0].unit === "lovelace")
+    .filter((u) => BigInt(u.output.amount[0].quantity) >= 5_000_000n)
+    .sort((a, b) => (BigInt(a.output.amount[0].quantity) < BigInt(b.output.amount[0].quantity) ? -1 : 1));
+  if (adaOnly[0]) return adaOnly[0];
+  throw new Error(
+    "No collateral: the wallet needs a UTxO holding only tADA (5 tADA or more). Send 5 tADA to yourself in Lace, then try again."
+  );
+}
+
 export function nonCollateralUtxos(utxos: UTxO[], col: UTxO): UTxO[] {
   const filtered = utxos.filter(
     (u) =>

@@ -5,6 +5,7 @@ import {
   REPAY_ADDR,
   TLKR,
   assertCardanoConfigured,
+  freshUtxos,
 } from "./cardano";
 
 export async function repay(
@@ -19,7 +20,7 @@ export async function repay(
   }
 
   const changeAddr = await wallet.getChangeAddress();
-  const utxos = await wallet.getUtxos();
+  const utxos = await freshUtxos(wallet);
 
   const tx = new MeshTxBuilder({ fetcher: provider });
   await tx

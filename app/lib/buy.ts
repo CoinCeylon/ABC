@@ -19,6 +19,8 @@ import {
   assertCardanoConfigured,
   fixScriptDataHash,
   nonCollateralUtxos,
+  pickCollateral,
+  freshUtxos,
 } from "./cardano";
 
 function resolveSupplierAddressFromDatum(
@@ -66,13 +68,7 @@ export async function buy(
   }
 
   const me = await wallet.getChangeAddress();
-  const collateral = await wallet.getCollateral();
-  const col = collateral[0];
-  if (!col) {
-    throw new Error(
-      "No collateral UTxO set in Lace. Open Lace settings and set 5 tADA collateral."
-    );
-  }
+  const col = await pickCollateral(wallet);
 
   const fee = Math.floor(price / 100);
 
@@ -99,7 +95,7 @@ export async function buy(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
+    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
     .complete();
 
   const fixedHex = await fixScriptDataHash(tx.txHex);
@@ -122,11 +118,7 @@ export async function cancelListing(
 
   const me = await wallet.getChangeAddress();
   const supplierPkh = deserializeAddress(me).pubKeyHash;
-  const collateral = await wallet.getCollateral();
-  const col = collateral[0];
-  if (!col) {
-    throw new Error("No collateral UTxO set in Lace.");
-  }
+  const col = await pickCollateral(wallet);
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
@@ -149,7 +141,7 @@ export async function cancelListing(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
+    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
     .complete();
 
   const fixedHex = await fixScriptDataHash(tx.txHex);

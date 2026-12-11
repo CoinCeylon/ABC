@@ -15,13 +15,16 @@ import {
   assertCardanoConfigured,
   fixScriptDataHash,
   nonCollateralUtxos,
+  pickCollateral,
+  freshUtxos,
 } from "./cardano";
 
 export async function findRepayUtxo(
   invoiceId: string,
   repayTxHash?: string | null
 ): Promise<UTxO | undefined> {
-  const repayUtxos = await provider.fetchAddressUTxOs(REPAY_ADDR);
+  // Blockfrost answers 404 for an address or tx it hasn't indexed yet: treat that as "not there yet".
+  const repayUtxos = await provider.fetchAddressUTxOs(REPAY_ADDR).catch(() => [] as UTxO[]);
   const byDatum = repayUtxos.find(
     (u) =>
       u.output.plutusData &&
@@ -30,7 +33,7 @@ export async function findRepayUtxo(
   if (byDatum) return byDatum;
 
   if (repayTxHash) {
-    const txUtxos = await provider.fetchUTxOs(repayTxHash);
+    const txUtxos = await provider.fetchUTxOs(repayTxHash).catch(() => [] as UTxO[]);
     const byTx = txUtxos.find((u) => u.output.address === REPAY_ADDR);
     if (byTx) return byTx;
   }
@@ -48,18 +51,12 @@ export async function redeem(
   const payment = await findRepayUtxo(invoiceId, repayTxHash);
   if (!payment) {
     throw new Error(
-      "Could not find repayment UTxO at the repay contract for this invoice yet."
+      "The repayment isn't confirmed on Cardano yet (a block takes about 20 seconds). Try Collect again in a minute."
     );
   }
 
   const me = await wallet.getChangeAddress();
-  const collateral = await wallet.getCollateral();
-  const col = collateral[0];
-  if (!col) {
-    throw new Error(
-      "No collateral UTxO set in Lace. Open Lace settings and set 5 tADA collateral."
-    );
-  }
+  const col = await pickCollateral(wallet);
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
   await tx
@@ -85,7 +82,7 @@ export async function redeem(
       col.output.address
     )
     .changeAddress(me) // the faceValue tLKR lands here
-    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
+    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
     .complete();
 
   const fixedHex = await fixScriptDataHash(tx.txHex);
