@@ -1,6 +1,6 @@
-# Private Invoice Financing for SMEs
+# ABC — Private Invoice Financing for SMEs
 
-> UniHack 2026 · Cardano + Midnight · Blockchain for Real-World Adoption
+> **Team 404 · University of Moratuwa** · UniHack 2026 · Cardano + Midnight · Blockchain for Real-World Adoption
 
 Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-confirmed invoice into a token on **Cardano** that investors can buy at a discount, so the supplier gets cash today and the investor is repaid automatically on the due date. **Midnight** proves the invoice is genuine, addressed to an approved buyer and **never financed before**, without revealing the buyer, the exact amount or what was sold.
 
@@ -10,6 +10,25 @@ Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-con
 3. The platform mints one invoice token on Cardano and lists it in the market contract.
 4. An investor buys the token; the supplier is paid in the same transaction (1% platform fee).
 5. On the due date the buyer repays into the repay contract; the token holder burns the token and collects.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["Next.js App (Supplier · Buyer · Market · Portfolio)\nMesh SDK + Lace Wallet (Preprod)"]
+  API["Next.js API Routes (Bridge)\n/api/invoices · /confirm · /market"]
+  MS["midnight-service (Express :4000)\nconfirmInvoice · addBuyer · status"]
+  PS["Midnight Proof Server\nDocker :6300"]
+  MN["Midnight Testnet\nCompact: InvoiceRegistry"]
+  CD["Cardano Preprod Testnet\nAiken Plutus V3: invoice_nft · market · repay + tLKR"]
+
+  UI -->|"Upload / Market / Patch"| API
+  UI -->|"Buy / Repay / Redeem / Cancel"| CD
+  API -->|"HTTP :4000"| MS
+  MS -->|"ZK Proofs"| PS
+  MS -->|"Public state & proofs"| MN
+  API -->|"mintAndList (platform key)"| CD
+```
 
 ## The problem
 Small and medium enterprises are the backbone of Sri Lanka's economy: MSMEs make up over 75% of registered businesses, contribute more than 52% of GDP and employ nearly 45% of the workforce [1]. Yet the Governor of the Central Bank of Sri Lanka has called access to finance "the primary barrier" for local MSMEs [2]. Across emerging economies the MSME finance gap is about US$5.7 trillion, roughly 19% of GDP [3].
@@ -80,7 +99,45 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 | `docs/` | Business, architecture, demo script | Person B |
 
 ## Running locally
-_To be completed._
+
+### 1. Prerequisites
+- **Node.js 22+** and npm/yarn
+- **Aiken v1.1+** (`npm install -g @aiken-lang/aiken`)
+- **Docker Desktop** (for Midnight proof server) & **WSL 2 Ubuntu** (for Compact compiler / `midnight-service`)
+- **Blockfrost Preprod API key** and **Lace Wallet** browser extension set to **Cardano Preprod** (with 5 tADA collateral enabled on Supplier, Buyer, and Investor accounts)
+
+### 2. Cardano smart contracts & `tLKR` test token
+```bash
+cd contracts/cardano
+aiken check
+aiken build
+```
+Copy `.env.example` to `app/.env.local`, set `NEXT_PUBLIC_BLOCKFROST_KEY` (Preprod) and `PLATFORM_MNEMONIC` (testnet-only 24-word mnemonic funded with Preprod `tADA`), then mint `50,000,000 tLKR`:
+```bash
+# Run from repo root after installing app dependencies
+app/node_modules/.bin/tsx scripts/mint-tlkr.ts
+```
+Copy the printed `NEXT_PUBLIC_PLATFORM_ADDR`, `NEXT_PUBLIC_PLATFORM_PKH`, and `NEXT_PUBLIC_TLKR_POLICY` into `app/.env.local`, and distribute `~5,000,000 tLKR` each to your Buyer and Investor Lace wallets. *(Set `FAKE_CARDANO=1` in `app/.env.local` if testing the Midnight/API flow without live Cardano transactions.)*
+
+### 3. Midnight proof server & `midnight-service` (port 4000)
+Inside WSL Ubuntu (see `midnight-service/README.md` for full details):
+```bash
+cd midnight-service
+corepack enable && yarn install
+yarn compile
+yarn proof:up
+cp .env.example .env   # fill in Midnight seed, ADMIN_SK, DEMO_BUYER_SK, password
+yarn deploy
+yarn start
+```
+
+### 4. Next.js web app (port 3000)
+```bash
+cd app
+npm install
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) and switch between **Supplier**, **Buyer**, **Market**, and **Portfolio** using the top navigation bar.
 
 ## Demo video
 _Link to be added._

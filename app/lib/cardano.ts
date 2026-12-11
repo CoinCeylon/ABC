@@ -1,0 +1,97 @@
+// app/lib/cardano.ts : load compiled Aiken scripts and work out their addresses
+import {
+  BlockfrostProvider,
+  applyParamsToScript,
+  resolveScriptHash,
+  serializePlutusScript,
+  stringToHex,
+} from "@meshsdk/core";
+import blueprint from "../../contracts/cardano/plutus.json";
+
+const DUMMY_56_HEX = "0".repeat(56);
+
+function isValidHex56(v: string | undefined): v is string {
+  return typeof v === "string" && /^[0-9a-fA-F]{56}$/.test(v);
+}
+
+export const BLOCKFROST_KEY = process.env.NEXT_PUBLIC_BLOCKFROST_KEY ?? "";
+
+export const provider = new BlockfrostProvider(
+  BLOCKFROST_KEY || "preprod_unconfigured_placeholder"
+);
+
+type BlueprintValidator = { title: string; compiledCode: string };
+
+const raw = (title: string): string => {
+  const found = (blueprint.validators as BlueprintValidator[]).find(
+    (v) => v.title === title
+  );
+  if (!found) {
+    throw new Error(`Validator "${title}" not found in contracts/cardano/plutus.json`);
+  }
+  return found.compiledCode;
+};
+
+const rawPlatformPkh = process.env.NEXT_PUBLIC_PLATFORM_PKH;
+const rawTlkrPolicy = process.env.NEXT_PUBLIC_TLKR_POLICY;
+
+export const PLATFORM_PKH = isValidHex56(rawPlatformPkh)
+  ? rawPlatformPkh
+  : DUMMY_56_HEX;
+export const PLATFORM_ADDR = process.env.NEXT_PUBLIC_PLATFORM_ADDR ?? "";
+export const TLKR_POLICY = isValidHex56(rawTlkrPolicy)
+  ? rawTlkrPolicy
+  : DUMMY_56_HEX;
+export const TLKR_NAME = stringToHex("tLKR");
+export const TLKR = TLKR_POLICY + TLKR_NAME; // "unit" of tLKR
+
+export function isCardanoConfigured(): boolean {
+  return (
+    Boolean(BLOCKFROST_KEY) &&
+    isValidHex56(rawPlatformPkh) &&
+    Boolean(PLATFORM_ADDR) &&
+    isValidHex56(rawTlkrPolicy)
+  );
+}
+
+export function assertCardanoConfigured(): void {
+  if (!isCardanoConfigured()) {
+    throw new Error(
+      "Cardano Preprod env vars are not configured yet. Copy .env.example to app/.env.local and fill in Blockfrost key, platform PKH/address, and tLKR policy."
+    );
+  }
+}
+
+export function explorerTxUrl(txHash: string): string {
+  return `https://preprod.cardanoscan.io/transaction/${txHash}`;
+}
+
+export function explorerAddressUrl(address: string): string {
+  return `https://preprod.cardanoscan.io/address/${address}`;
+}
+
+// Apply the validator parameters, then hash / address them (Plutus V3)
+export const nftCode = applyParamsToScript(raw("invoice_nft.invoice_nft.mint"), [
+  PLATFORM_PKH,
+]);
+export const INVOICE_POLICY = resolveScriptHash(nftCode, "V3");
+
+export const marketCode = applyParamsToScript(raw("market.market.spend"), [
+  PLATFORM_PKH,
+  TLKR_POLICY,
+  TLKR_NAME,
+]);
+export const MARKET_ADDR = serializePlutusScript(
+  { code: marketCode, version: "V3" },
+  undefined,
+  0
+).address;
+
+export const repayCode = applyParamsToScript(raw("repay.repay.spend"), [
+  INVOICE_POLICY,
+]);
+export const REPAY_ADDR = serializePlutusScript(
+  { code: repayCode, version: "V3" },
+  undefined,
+  0
+).address;
