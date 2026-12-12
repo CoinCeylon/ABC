@@ -3,12 +3,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
 import { CheckCircle2, Loader2, Wallet } from "lucide-react";
-import { listInvoices, patchInvoice } from "@/lib/api";
-import { redeem, findRepayUtxo } from "@/lib/redeem";
-import {
-  INVOICE_POLICY,
-  isCardanoConfigured,
-} from "@/lib/cardano";
+import { listInvoices, recordEvent } from "@/lib/api";
+import { redeemLots } from "@/lib/redeem";
+import { INVOICE_POLICY, isCardanoConfigured } from "@/lib/cardano";
+import { LOTS, isLotInvoice, lotFace, lotPrice, lotWord, lotsSold } from "@/lib/lots";
 import type { InvoiceRecord } from "@/lib/types";
 import {
   InvoiceRow,
@@ -24,9 +22,10 @@ import { useWalletRefresh } from "@/components/Providers";
 
 interface PortfolioItem {
   invoiceId: string;
-  heldInWallet: boolean;
   record?: InvoiceRecord;
-  repayableOnChain: boolean;
+  held: number; // lot tokens in the connected wallet right now
+  mine: number; // lots this wallet bought, kept or collected (everyone's when no wallet is connected)
+  collected: number;
 }
 
 export default function PortfolioPage() {
@@ -42,53 +41,41 @@ export default function PortfolioPage() {
     setLoading(true);
     try {
       const invList = await listInvoices().catch(() => [] as InvoiceRecord[]);
-      const byId = new Map<string, InvoiceRecord>();
-      for (const rec of invList) {
-        if (rec.id) byId.set(rec.id.toLowerCase(), rec);
-      }
-
-      const walletAssetIds = new Set<string>();
+      const held = new Map<string, number>();
+      let me: string | null = null;
       if (connected && wallet && isCardanoConfigured()) {
-        const assets = await wallet.getAssets();
-        for (const a of assets) {
+        me = await wallet.getChangeAddress();
+        for (const a of await wallet.getAssets()) {
           if (a.policyId.toLowerCase() === INVOICE_POLICY.toLowerCase()) {
-            walletAssetIds.add(a.assetName.toLowerCase());
+            held.set(a.assetName.toLowerCase(), Number(a.quantity));
           }
         }
       }
 
-      const combinedIds = new Set<string>(walletAssetIds);
-      for (const rec of invList) {
-        if (
-          rec.id &&
-          (rec.status === "FUNDED" ||
-            rec.status === "REPAID" ||
-            rec.status === "CLOSED")
-        ) {
-          combinedIds.add(rec.id.toLowerCase());
-        }
-      }
-
       const nextItems: PortfolioItem[] = [];
-      for (const id of combinedIds) {
-        const rec = byId.get(id);
-        let repayableOnChain = rec?.status === "REPAID";
-        if (
-          !repayableOnChain &&
-          isCardanoConfigured() &&
-          rec?.status !== "CLOSED"
-        ) {
-          const utxo = await findRepayUtxo(id, rec?.repayTx).catch(
-            () => undefined
-          );
-          if (utxo) repayableOnChain = true;
+      for (const record of invList) {
+        if (!record.id) continue;
+        const id = record.id.toLowerCase();
+        const inWallet = held.get(id) ?? 0;
+        held.delete(id);
+
+        if (!isLotInvoice(record)) {
+          // sold whole, before lots existed: history only
+          if (record.status === "CLOSED" && (!me || record.investorAddr === me)) {
+            nextItems.push({ invoiceId: id, record, held: 0, mine: LOTS, collected: LOTS });
+          }
+          continue;
         }
-        nextItems.push({
-          invoiceId: id,
-          heldInWallet: walletAssetIds.has(id),
-          record: rec,
-          repayableOnChain,
-        });
+        const count = (list: { lots: number; addr: string }[] = []) =>
+          list.filter((e) => !me || e.addr === me).reduce((t, e) => t + e.lots, 0);
+        const collected = count(record.collections);
+        // right after buying, the wallet can take a minute to show the new tokens
+        const mine = Math.max(count(record.purchases), inWallet + collected);
+        if (mine > 0) nextItems.push({ invoiceId: id, record, held: inWallet, mine, collected });
+      }
+      // tokens in the wallet that this app has no record of
+      for (const [invoiceId, n] of held) {
+        nextItems.push({ invoiceId, held: n, mine: n, collected: 0 });
       }
 
       setItems(nextItems);
@@ -108,33 +95,31 @@ export default function PortfolioPage() {
   }, [loadPortfolio, refreshTick]);
 
   async function handleCollect(item: PortfolioItem) {
+    const rec = item.record;
+    if (!rec) return;
     if (!connected || !wallet) {
       showToast({
         type: "error",
         title: "Wallet not connected",
-        message: "Connect the Investor Lace wallet holding this invoice token.",
+        message: "Connect the Investor Lace wallet holding these lots.",
       });
       return;
     }
 
     setCollectingId(item.invoiceId);
     try {
-      const txHash = await redeem(
-        wallet,
-        item.invoiceId,
-        item.record?.repayTx
-      );
-      if (item.record?.localId) {
-        await patchInvoice(item.record.localId, {
-          status: "CLOSED",
-          redeemTx: txHash,
-        });
-      }
+      const txHash = await redeemLots(wallet, item.invoiceId, item.held, lotFace(rec));
+      await recordEvent(rec.localId, {
+        event: "COLLECTED",
+        tx: txHash,
+        lots: item.held,
+        addr: await wallet.getChangeAddress(),
+      });
       triggerBalanceRefresh();
       showToast({
         type: "success",
-        title: "Collected Repayment & Burned Invoice Token",
-        message: "Full face value tLKR has been sent to your wallet.",
+        title: `Collected ${lotWord(item.held)}`,
+        message: `${money(lotFace(rec) * item.held)} tLKR sent to your wallet, and the lot tokens were burned.`,
         txHash,
       });
       await loadPortfolio();
@@ -149,27 +134,19 @@ export default function PortfolioPage() {
     }
   }
 
-  const rows = items.map((item) => {
-    const status =
-      item.record?.status ?? (item.repayableOnChain ? "REPAID" : "FUNDED");
-    const canCollect =
-      status === "REPAID" || (item.repayableOnChain && status !== "CLOSED");
-    return { item, status, canCollect };
-  });
-  const open = rows.filter((r) => r.status !== "CLOSED");
-  const ready = rows.filter((r) => r.canCollect);
-  const closed = rows.filter((r) => r.status === "CLOSED");
-  const total = (
-    list: typeof rows,
-    pick: (rec: InvoiceRecord) => number
-  ): number =>
-    list.reduce((t, r) => t + (r.item.record ? pick(r.item.record) : 0), 0);
+  const rows = items.map((item) => ({
+    item,
+    status: item.record?.status ?? ("FUNDED" as const),
+    canCollect: item.record?.status === "REPAID" && item.held > 0,
+  }));
+  const total = (pick: (rec: InvoiceRecord, item: PortfolioItem) => number) =>
+    items.reduce((t, i) => t + (i.record ? pick(i.record, i) : 0), 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Your funded invoices"
-        text="Once the buyer repays, burn the invoice token to collect its full face value."
+        text="Once the buyer repays, collect the full value of every lot you hold. Each lot token is burned as you collect."
       >
         <button type="button" onClick={() => void loadPortfolio()} className={btn.plain}>
           Refresh
@@ -180,17 +157,21 @@ export default function PortfolioPage() {
         items={[
           {
             label: "Invested, still open",
-            value: money(total(open, (r) => r.price)),
+            value: money(total((r, i) => lotPrice(r) * (i.mine - i.collected))),
             unit: "tLKR",
           },
           {
             label: "Ready to collect",
-            value: money(total(ready, (r) => r.faceValue)),
+            value: money(
+              total((r, i) =>
+                r.status === "REPAID" ? lotFace(r) * (connected ? i.held : i.mine - i.collected) : 0
+              )
+            ),
             unit: "tLKR",
           },
           {
             label: "Profit collected",
-            value: money(total(closed, (r) => r.faceValue - r.price)),
+            value: money(total((r, i) => (lotFace(r) - lotPrice(r)) * i.collected)),
             unit: "tLKR",
             tone: "good",
           },
@@ -200,16 +181,16 @@ export default function PortfolioPage() {
       {!connected && (
         <p className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 px-5 py-4 text-sm text-teal-950">
           <Wallet className="h-4 w-4 shrink-0 text-brand-teal" />
-          Connect your Lace wallet at the top right to see which tokens you hold
-          and to collect.
+          Connect your Lace wallet at the top right to see your own lots and to
+          collect. Until then, this shows everyone's.
         </p>
       )}
 
       <InvoiceTable
-        title="Invoice tokens"
+        title="Invoice lots"
         loading={loading}
-        loadingText="Reading wallet assets and repay contract…"
-        emptyText="No invoice tokens yet. Fund one from the Market."
+        loadingText="Reading your wallet…"
+        emptyText="No lots yet. Buy some from the Market."
         count={rows.length}
       >
         {rows.map(({ item, status, canCollect }) => {
@@ -225,20 +206,33 @@ export default function PortfolioPage() {
               }
               meta={
                 <>
-                  {rec ? `Grade ${rec.grade} · paid ${money(rec.price)} tLKR` : "Not in this app's records"}
-                  {item.heldInWallet && " · held in your Lace wallet"}
+                  {rec
+                    ? isLotInvoice(rec)
+                      ? `${item.mine} of ${lotWord(LOTS)} · Grade ${rec.grade} · ${money(lotPrice(rec))} tLKR each`
+                      : `Whole invoice · Grade ${rec.grade} · paid ${money(rec.price)} tLKR`
+                    : `${lotWord(item.held)}, not in this app's records`}
+                  {rec && item.held > 0 && ` · ${item.held} in your Lace wallet`}
                 </>
               }
-              amount={rec ? rec.faceValue : null}
+              amount={rec ? lotFace(rec) * item.mine : null}
               amountNote={rec ? `Due ${rec.dueDate}` : undefined}
               status={status}
               links={
                 rec && (
                   <>
                     <span>{rec.localId}</span>
+                    {rec.status === "LISTED" && (
+                      <span>{lotsSold(rec)} of {lotWord(LOTS)} sold so far</span>
+                    )}
                     <TxLink tx={rec.buyTx} label="Buy Tx" />
+                    {rec.purchases?.map((p) => (
+                      <TxLink key={p.tx} tx={p.tx} label={`Bought ${p.lots}`} />
+                    ))}
                     <TxLink tx={rec.repayTx} label="Repay Tx" />
                     <TxLink tx={rec.redeemTx} label="Collect Tx" />
+                    {rec.collections?.map((c) => (
+                      <TxLink key={c.tx} tx={c.tx} label={`Collected ${c.lots}`} />
+                    ))}
                   </>
                 )
               }
@@ -257,12 +251,14 @@ export default function PortfolioPage() {
                     )}
                     {isCollecting
                       ? "Burning and collecting…"
-                      : `Collect ${rec ? `${money(rec.faceValue)} tLKR` : ""}`}
+                      : `Collect ${rec ? `${money(lotFace(rec) * item.held)} tLKR` : ""}`}
                   </button>
                 ) : (
                   <span className="text-sm text-slate-500">
-                    {status === "CLOSED"
-                      ? "Collected, token burned"
+                    {item.mine > 0 && item.collected === item.mine
+                      ? "Collected, tokens burned"
+                      : status === "REPAID"
+                      ? "Repaid, ready for the lot holder to collect"
                       : "Waiting for the buyer to repay"}
                   </span>
                 )

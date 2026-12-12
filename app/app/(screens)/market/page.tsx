@@ -2,12 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
-import { Loader2, Lock, ShieldCheck, TrendingUp } from "lucide-react";
-import { listMarket, patchInvoice } from "@/lib/api";
-import { buy } from "@/lib/buy";
-import { split } from "@/lib/pricing";
+import { Loader2, Lock, Minus, Plus, ShieldCheck, TrendingUp } from "lucide-react";
+import { listMarket, recordEvent } from "@/lib/api";
+import { buyLots } from "@/lib/buy";
+import { lotFace, lotPrice, lotWord, splitLots } from "@/lib/lots";
 import type { MarketListing } from "@/lib/types";
-import { PageHeader, Stats, btn, money } from "@/components/ui";
+import { LotsBar, PageHeader, Stats, btn, money } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useWalletRefresh } from "@/components/Providers";
 
@@ -18,6 +18,7 @@ export default function MarketPage() {
 
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [picks, setPicks] = useState<Record<string, number>>({});
   const [fundingId, setFundingId] = useState<string | null>(null);
 
   const loadMarket = useCallback(async () => {
@@ -40,7 +41,11 @@ export default function MarketPage() {
     void loadMarket();
   }, [loadMarket]);
 
+  const lotsLeft = (l: MarketListing) => l.lots - l.lotsSold;
+  const picked = (l: MarketListing) => Math.min(picks[l.id] ?? 1, lotsLeft(l));
+
   async function handleFund(item: MarketListing) {
+    const lots = picked(item);
     if (!connected || !wallet) {
       showToast({
         type: "error",
@@ -52,25 +57,24 @@ export default function MarketPage() {
 
     setFundingId(item.id);
     try {
-      const txHash = await buy(
+      const txHash = await buyLots(
         wallet,
         item.id,
-        item.price,
+        lots,
+        lotPrice(item),
         item.supplierAddr
       );
-      const investorAddr = await Promise.resolve(wallet.getChangeAddress()).catch(
-        () => undefined
-      );
-      await patchInvoice(item.localId, {
-        status: "FUNDED",
-        buyTx: txHash,
-        investorAddr,
+      await recordEvent(item.localId, {
+        event: "BOUGHT",
+        tx: txHash,
+        lots,
+        addr: await wallet.getChangeAddress(),
       });
       triggerBalanceRefresh();
       showToast({
         type: "success",
-        title: "Invoice Funded! Supplier paid in the same transaction",
-        message: `You now hold invoice token ${item.id.slice(0, 12)}…`,
+        title: `${lotWord(lots)} funded. Supplier paid in the same transaction`,
+        message: `You collect ${money(lotFace(item) * lots)} tLKR when the buyer repays.`,
         txHash,
       });
       await loadMarket();
@@ -85,14 +89,14 @@ export default function MarketPage() {
     }
   }
 
-  const totalPrice = listings.reduce((total, l) => total + l.price, 0);
+  const totalPrice = listings.reduce((total, l) => total + lotPrice(l) * lotsLeft(l), 0);
   const bestReturn = Math.max(0, ...listings.map((l) => l.returnPa));
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Invoices you can fund"
-        text="Buy a confirmed invoice below its face value and collect the full amount when the buyer repays."
+        text="Every invoice is split into 10 equal lots. Buy as many as you like below face value, and collect the full amount when the buyer repays."
       >
         <button type="button" onClick={() => void loadMarket()} className={btn.plain}>
           Refresh
@@ -101,8 +105,8 @@ export default function MarketPage() {
 
       <Stats
         items={[
-          { label: "Listed now", value: String(listings.length) },
-          { label: "Total to fund", value: money(totalPrice), unit: "tLKR" },
+          { label: "Invoices listed", value: String(listings.length) },
+          { label: "Still to fund", value: money(totalPrice), unit: "tLKR" },
           {
             label: "Best return",
             value: listings.length ? `${(bestReturn * 100).toFixed(1)}%` : "0%",
@@ -135,7 +139,14 @@ export default function MarketPage() {
         <div className="space-y-4">
           {listings.map((item) => {
             const isFunding = fundingId === item.id;
-            const { toSupplier, toPlatform } = split(item.price);
+            const lots = picked(item);
+            const { toSupplier, toPlatform } = splitLots(item.price, lots);
+            const pay = lotPrice(item) * lots;
+            const collect = lotFace(item) * lots;
+            const pick = (n: number) =>
+              setPicks((p) => ({ ...p, [item.id]: n }));
+            const step =
+              "flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40";
             return (
               <article
                 key={item.id}
@@ -151,17 +162,20 @@ export default function MarketPage() {
                     </span>
                     <span className="text-slate-500">{item.bandLabel}</span>
                   </div>
+                  <div className="mt-5">
+                    <LotsBar sold={item.lotsSold} total={item.lots} />
+                  </div>
                   <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
                     <div>
                       <dt className="text-[13px] text-slate-500">You collect</dt>
                       <dd className="text-lg font-bold tabular-nums text-brand-navy">
-                        {money(item.faceValue)}
+                        {money(collect)}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[13px] text-slate-500">Your profit</dt>
                       <dd className="text-lg font-bold tabular-nums text-brand-teal">
-                        +{money(item.faceValue - item.price)}
+                        +{money(collect - pay)}
                       </dd>
                     </div>
                     <div>
@@ -174,7 +188,8 @@ export default function MarketPage() {
                     </div>
                   </dl>
                   <p className="mt-5 border-t border-slate-100 pt-4 text-[13px] text-slate-500">
-                    Split in one transaction: {money(toSupplier)} tLKR to the
+                    Whole invoice: {money(item.faceValue)} tLKR. Your payment splits in
+                    one transaction: {money(toSupplier)} tLKR to the
                     supplier, {money(toPlatform)} tLKR (1%) platform fee. Token{" "}
                     <span className="font-mono text-xs" title={item.id}>
                       {item.id.slice(0, 10)}…{item.id.slice(-6)}
@@ -183,9 +198,44 @@ export default function MarketPage() {
                 </div>
                 <div className="flex flex-col justify-between gap-5 border-t border-slate-200 bg-slate-50 p-5 sm:p-6 md:border-l md:border-t-0">
                   <div>
-                    <p className="text-[13px] text-slate-500">You pay today</p>
+                    <p className="text-[13px] text-slate-500">Lots to buy</p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="One lot fewer"
+                        disabled={isFunding || lots <= 1}
+                        onClick={() => pick(lots - 1)}
+                        className={step}
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span
+                        aria-live="polite"
+                        className="w-8 text-center text-xl font-bold tabular-nums text-brand-navy"
+                      >
+                        {lots}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="One lot more"
+                        disabled={isFunding || lots >= lotsLeft(item)}
+                        onClick={() => pick(lots + 1)}
+                        className={step}
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isFunding || lots >= lotsLeft(item)}
+                        onClick={() => pick(lotsLeft(item))}
+                        className="min-h-10 px-2 text-sm font-semibold text-brand-teal hover:underline disabled:opacity-40"
+                      >
+                        All {lotsLeft(item)}
+                      </button>
+                    </div>
+                    <p className="mt-4 text-[13px] text-slate-500">You pay today</p>
                     <p className="text-[28px] font-bold leading-tight tabular-nums tracking-tight text-brand-navy">
-                      {money(item.price)}
+                      {money(pay)}
                       <span className="ml-1 text-sm font-medium text-slate-500">
                         tLKR
                       </span>
@@ -202,7 +252,7 @@ export default function MarketPage() {
                     className={`${btn.primary} w-full`}
                   >
                     {isFunding && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isFunding ? "Signing in Lace…" : "Fund"}
+                    {isFunding ? "Signing in Lace…" : `Fund ${lotWord(lots)}`}
                   </button>
                 </div>
               </article>

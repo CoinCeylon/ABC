@@ -1,5 +1,6 @@
-// app/lib/repay.ts : BUYER pays face value into the repay contract (no script run needed)
+// app/lib/repay.ts : BUYER pays face value into the repay contract, one coin per lot (no script run needed)
 import { MeshTxBuilder, mConStr0, IWallet } from "@meshsdk/core";
+import { LOTS } from "./lots";
 import {
   provider,
   REPAY_ADDR,
@@ -19,14 +20,21 @@ export async function repay(
     throw new Error("invoiceId must be a 64-character hex string");
   }
 
+  const perLot = faceValue / LOTS;
+  if (!Number.isInteger(perLot)) {
+    throw new Error(`Face value must divide into ${LOTS} equal lots`);
+  }
+
   const changeAddr = await wallet.getChangeAddress();
   const utxos = await freshUtxos(wallet);
 
   const tx = new MeshTxBuilder({ fetcher: provider });
+  tx.setNetwork("preprod");
+  for (let i = 0; i < LOTS; i++) {
+    tx.txOut(REPAY_ADDR, [{ unit: TLKR, quantity: String(perLot) }])
+      .txOutInlineDatumValue(mConStr0([invoiceId])); // RepayDatum
+  }
   await tx
-    .setNetwork("preprod")
-    .txOut(REPAY_ADDR, [{ unit: TLKR, quantity: String(faceValue) }])
-    .txOutInlineDatumValue(mConStr0([invoiceId])) // RepayDatum
     .changeAddress(changeAddr)
     .selectUtxosFrom(utxos)
     .complete();

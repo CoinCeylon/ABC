@@ -2,11 +2,12 @@
 //   1. midnight-service runs confirmInvoice (zero-knowledge proof).
 //      Duplicate invoice -> REJECTED "Invoice already registered".
 //   2. Double-check the public Midnight registry.
-//   3. Only then mint the invoice token on Cardano and list it (Person A's mintAndList).
+//   3. Only then mint the invoice's lot tokens on Cardano and list them (Person A's mintAndList).
 // Returns the updated InvoiceRecord. If minting fails, the invoice stays CONFIRMED and this
 // endpoint can be called again to retry the Cardano step only.
 import { NextResponse } from "next/server";
 import { confirmOnMidnight, midnightStatus } from "../../../../../lib/midnightClient";
+import { isLotInvoice, lotPrice } from "../../../../../lib/lots";
 import { mintAndList } from "../../../../../lib/mintAndList";
 import { getInvoice, updateInvoice } from "../../../../../lib/store";
 
@@ -19,6 +20,10 @@ export async function POST(_req: Request, { params }: Ctx) {
   const { localId } = await params;
   let inv = getInvoice(localId);
   if (!inv) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!isLotInvoice(inv)) {
+    return NextResponse.json({ error: "This invoice was uploaded before lots existed. Upload it again." }, { status: 409 });
+  }
 
   // Step 1: Midnight (skipped on a retry, when it's already CONFIRMED)
   if (inv.status === "DRAFT") {
@@ -50,7 +55,7 @@ export async function POST(_req: Request, { params }: Ctx) {
 
   // Step 3: Cardano
   try {
-    const mintTx = await mintAndList(inv.id!, inv.supplierAddr, inv.price);
+    const mintTx = await mintAndList(inv.id!, inv.supplierAddr, lotPrice(inv));
     inv = updateInvoice(localId, { status: "LISTED", band: s.band ?? inv.band, mintTx });
     return NextResponse.json(inv);
   } catch (e) {

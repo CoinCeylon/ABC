@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { LOTS } from "../../../lib/lots";
 import { daysUntil, priceFor } from "../../../lib/pricing";
 import { findBuyer, findSupplier, insertInvoice, listInvoices, nextLocalId, UPLOAD_DIR } from "../../../lib/store";
 import type { Status } from "../../../lib/types";
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
   if (!/^addr_test1[0-9a-z]+$/.test(supplierAddr)) return bad("supplierAddr must be a Cardano testnet address (addr_test1...)");
   if (!invoiceNumber) return bad("Invoice number is required");
   if (!Number.isInteger(faceValue) || faceValue <= 0) return bad("Amount must be a whole number of rupees above 0");
+  if (faceValue % LOTS !== 0) return bad(`Amount must be a multiple of ${LOTS}, so it splits into ${LOTS} equal lots`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDays < 1) return bad("Due date must be in the future");
   if (dueDays > 120) return bad("Due date must be within 120 days");
 
@@ -72,7 +74,9 @@ export async function POST(req: Request) {
     faceValue,
     dueDate,
     dueDays,
-    price: priceFor(faceValue, dueDays, buyer.grade),
+    // rounded down so every lot has the same whole-number price
+    price: Math.floor(priceFor(faceValue, dueDays, buyer.grade) / LOTS) * LOTS,
+    lots: LOTS,
     band: null,
     pdfPath,
     createdAt: new Date().toISOString(),

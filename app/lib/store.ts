@@ -56,15 +56,3 @@ export function updateInvoice(localId: string, patch: Partial<InvoiceRecord>) {
   writeAll(all);
   return all[idx];
 }
-
-// Allowed status moves. Anything else is refused, so the screens can't skip a step.
-const NEXT: Record<Status, Status[]> = {
-  DRAFT: ["CONFIRMED", "REJECTED"],
-  CONFIRMED: ["LISTED"],
-  LISTED: ["FUNDED"],
-  FUNDED: ["REPAID"],
-  REPAID: ["CLOSED"],
-  CLOSED: [],
-  REJECTED: [],
-};
-export const canMove = (from: Status, to: Status) => NEXT[from].includes(to);

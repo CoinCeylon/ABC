@@ -3,7 +3,7 @@
 ABC (Anchor-Backed Credit) is private invoice financing on two chains, each with one job:
 
 - **Midnight** answers "is this invoice real, confirmed by an approved buyer, and never financed before?" without revealing the invoice.
-- **Cardano** holds the invoice as a token that an investor can buy, and pays out automatically when the buyer repays.
+- **Cardano** holds the invoice as 10 equal lot tokens that investors can buy, and pays out automatically when the buyer repays.
 
 A small platform backend connects them, and it only acts on Cardano after Midnight has said yes.
 
@@ -37,9 +37,9 @@ flowchart LR
   MS -->|build proof| PS
   MS -->|tx + ledger reads| MC
   API -->|mint + list| NFT --> MK
-  I -->|buy| MK
+  I -->|buy lots| MK
   B -->|repay face value| RP
-  I -->|burn token, collect| RP
+  I -->|burn lots, collect| RP
   classDef p fill:#fff,stroke:#999
 ```
 
@@ -47,7 +47,8 @@ flowchart LR
 |---|---|---|
 | Next.js screens | `app/` | Supplier upload, buyer confirm, investor market, repay and collect |
 | API routes | `app/app/api/` | Validates input, keeps the off-chain record, runs the Midnight-then-Cardano bridge |
-| Invoice store | `app/lib/store.ts` | JSON file with the full invoice record and allowed status moves; PDFs stay on disk |
+| Invoice store | `app/lib/store.ts` | JSON file with the full invoice record; PDFs stay on disk |
+| Lot rules | `app/lib/lots.ts` | Lot prices, and which step may follow which |
 | midnight-service | `midnight-service/` | Holds the platform's Midnight wallet, builds zero-knowledge proofs, submits transactions, reads the public registry |
 | Proof server | Docker `midnightntwrk/proof-server:9.0.2` | Generates the proofs locally, so private inputs never leave the machine |
 | InvoiceRegistry | `contracts/midnight/invoice.compact` | Approved-buyer list, used-invoice registry, amount bands |
@@ -60,18 +61,36 @@ stateDiagram-v2
   [*] --> DRAFT: supplier uploads
   DRAFT --> CONFIRMED: buyer's ZK proof accepted on Midnight
   DRAFT --> REJECTED: proof refused (e.g. already registered)
-  CONFIRMED --> LISTED: token minted and put in market contract
-  LISTED --> FUNDED: investor buys; supplier paid in the same tx
-  FUNDED --> REPAID: buyer pays face value into repay contract
-  REPAID --> CLOSED: holder burns token and collects
+  CONFIRMED --> LISTED: 10 lot tokens minted and put in market contract
+  LISTED --> LISTED: an investor buys some lots, supplier paid in the same tx
+  LISTED --> FUNDED: last lot sold, or supplier closes the sale and keeps the rest
+  FUNDED --> REPAID: buyer pays face value into repay contract, one coin per lot
+  REPAID --> CLOSED: every lot burned and collected
 ```
 
-The store refuses any other move (`canMove` in `app/lib/store.ts`), so a screen can't skip a step.
+`applyEvent` in `app/lib/lots.ts` refuses any other move, so a screen can't skip a step or record more lots than exist.
+
+### The open market: 10 lots per invoice
+- **Minting.** The platform mints exactly 10 tokens with the same name (the Midnight id). Each is listed as its own coin, so two investors can buy at the same moment without competing for one coin.
+- **Buying.** An investor takes any number of lots in one transaction. The market contract adds up what *all* the lots in the transaction cost and checks that the supplier and the platform received it.
+- **Closing the sale.** The supplier can take the unsold lots back at any time. They then collect on those lots like any other holder.
+- **Repaying.** The buyer pays the full face value in one transaction, as 10 equal coins. The holder of each lot collects on their own, without waiting for the others.
+
+Plutus runs the contract once per coin, and every run sees the same outputs, so a contract that only checks its own coin can be cheated: one payment could cover several lots ("double satisfaction"). Both contracts count every coin they hold in the transaction instead:
+
+| Attempt | Why it fails |
+|---|---|
+| Take two lots, pay for one | `market` requires the sum for all lots taken |
+| Add a fake lot with a negative price to lower the sum | `market` requires every price to be above 0 |
+| Burn one lot token, take two repayment coins | `repay` requires one burned token per coin |
+| Mint extra lots | `invoice_nft` requires exactly 10 tokens of one name and the platform's signature |
+
+`aiken check` in `contracts/cardano/` tests each of these.
 
 ### Confirm: the bridge (`POST /api/invoices/:localId/confirm`)
 1. **Midnight first.** The API asks midnight-service to run `confirmInvoice`. The service puts the invoice in the contract's private state, the proof server builds a proof, and the transaction goes to Midnight Preview.
 2. **Check the public registry.** The API reads `/status/:id` and continues only if the registry shows the id as confirmed.
-3. **Cardano second.** Only then is the invoice token minted with the Midnight id as its token name and listed at the computed price.
+3. **Cardano second.** Only then are the 10 lot tokens minted with the Midnight id as their token name and listed at one tenth of the computed price each.
 
 If step 3 fails, the invoice stays `CONFIRMED` and the same call retries only the Cardano step. The Midnight step never runs twice for one invoice, and if it did, the contract would refuse it.
 
@@ -104,7 +123,7 @@ Then it publishes two things: the invoice id into `usedInvoices`, and the amount
 |---|---|---|---|
 | Buyer and supplier names | no | no | yes |
 | Invoice number, description, PDF | no | no | yes |
-| Exact amount | no | price and face value of the listed token | yes |
+| Exact amount | no | price of each lot when listed, face value when repaid | yes |
 | Amount band (under 500k / 500k–2M / 2M+) | yes | no | yes |
 | Invoice id (fingerprint) | yes | yes, as the token name | yes |
 | Approved buyers | Merkle root and hashed public keys only | no | yes |
@@ -117,6 +136,8 @@ The investor market (`GET /api/market`) strips names, invoice numbers, descripti
 - **Demo buyer key.** In the prototype the demo buyer's secret key lives in midnight-service (`DEMO_BUYER_SK`), so the platform makes the buyer's proof. In production each buyer proves from its own wallet and the platform never sees the key.
 - **The bridge is the platform.** Cardano can't read Midnight state yet, so the platform reads the Midnight registry and then mints. The registry is public, so anyone can check that every minted token name is a registered Midnight id. When a trustless bridge exists, this step can move on-chain.
 - **One transaction at a time.** midnight-service queues Midnight transactions (`serial` in `src/util.ts`) so they don't compete for the same wallet coins.
+
+- **Closing the sale is the supplier's job.** The buyer can repay once every lot is sold or the supplier has closed the sale.
 
 ## Networks and versions
 

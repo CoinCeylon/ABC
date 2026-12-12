@@ -4,15 +4,18 @@ import type { Grade } from "./pricing";
 export type Status =
   | "DRAFT"      // supplier uploaded, nothing on-chain
   | "CONFIRMED"  // buyer proved it on Midnight (id + band known), not yet minted
-  | "LISTED"     // invoice token minted and sitting in the market contract
-  | "FUNDED"     // investor bought the token, supplier paid
-  | "REPAID"     // buyer paid face value into the repay contract
-  | "CLOSED"     // investor burned the token and collected
+  | "LISTED"     // lot tokens minted; unsold lots sit in the market contract
+  | "FUNDED"     // every lot sold (or the supplier kept the rest)
+  | "REPAID"     // buyer paid face value into the repay contract, one coin per lot
+  | "CLOSED"     // every lot token burned and collected
   | "REJECTED";  // Midnight refused it, e.g. "Invoice already registered"
 
 export type Company = { id: string; name: string };
 export type Supplier = Company & { sector: string; city: string; cardanoAddr?: string };
 export type Buyer = Company & { grade: Grade; paymentTermsDays: number };
+
+// One Buy or Collect transaction
+export type LotEntry = { tx: string; lots: number; addr: string };
 
 // One invoice in data/invoices.json (full record, platform-only)
 export type InvoiceRecord = {
@@ -33,16 +36,22 @@ export type InvoiceRecord = {
   faceValue: number;          // LKR / tLKR due at maturity
   dueDate: string;            // YYYY-MM-DD
   dueDays: number;            // days from upload to due date
-  price: number;              // what the investor pays
+  price: number;              // what investors pay for the whole invoice
   band: number | null;        // from Midnight: 1 / 2 / 3
 
   pdfPath: string | null;     // uploads/..., never on-chain
   createdAt: string;
 
+  lots?: number;              // equal parts it is sold in; missing on invoices sold whole, before lots existed
+  purchases?: LotEntry[];     // who bought how many lots
+  collections?: LotEntry[];   // who collected how many lots
+  lotsKept?: number;          // unsold lots the supplier took back when closing the sale
+
   confirmTx?: string;         // Midnight tx
   mintTx?: string;            // Cardano txs
-  buyTx?: string;
+  closeTx?: string;
   repayTx?: string;
+  buyTx?: string;             // these three only on invoices sold whole
   redeemTx?: string;
   investorAddr?: string;
 };
@@ -58,6 +67,8 @@ export type MarketListing = {
   dueDate: string;
   dueDays: number;
   price: number;
+  lots: number;
+  lotsSold: number;
   returnPa: number;           // e.g. 0.1237 = 12.37% a year
   supplierAddr: string;       // needed to build the Buy transaction (an address, not a name)
 };

@@ -6,14 +6,14 @@
 
 **The name:** in supply chain finance, the big, trusted buyer is the *anchor*. Suppliers get cash early on the strength of an invoice their anchor has confirmed. The invoice is sold, not borrowed against, so the supplier takes on no loan.
 
-Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-confirmed invoice into a token on **Cardano** that investors can buy at a discount, so the supplier gets cash today and the investor is repaid automatically on the due date. **Midnight** proves the invoice is genuine, addressed to an approved buyer and **never financed before**, without revealing the buyer, the exact amount or what was sold.
+Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-confirmed invoice into **10 equal lots** on **Cardano** that many investors can buy at a discount, so the supplier gets cash today and each investor is repaid automatically on the due date. **Midnight** proves the invoice is genuine, addressed to an approved buyer and **never financed before**, without revealing the buyer, the exact amount or what was sold.
 
 ## How it works
 1. Supplier uploads an invoice (details stay off-chain).
 2. Buyer confirms it with a zero-knowledge proof on Midnight; only an invoice fingerprint and an amount band become public.
-3. The platform mints one invoice token on Cardano and lists it in the market contract.
-4. An investor buys the token; the supplier is paid in the same transaction (1% platform fee).
-5. On the due date the buyer repays into the repay contract; the token holder burns the token and collects.
+3. The platform mints 10 lot tokens on Cardano (each worth 10% of the invoice) and lists them in the market contract.
+4. Investors buy as many lots as they like; the supplier is paid in the same transaction (1% platform fee). The supplier can close the sale early and keep the unsold lots.
+5. On the due date the buyer repays into the repay contract; each investor burns their lot tokens and collects their share.
 
 ## Architecture
 
@@ -27,7 +27,7 @@ flowchart LR
   CD["Cardano Preprod Testnet\nAiken Plutus V3: invoice_nft · market · repay + tLKR"]
 
   UI -->|"Upload / Market / Patch"| API
-  UI -->|"Buy / Repay / Redeem / Cancel"| CD
+  UI -->|"Buy lots / Repay / Collect / Close sale"| CD
   API -->|"HTTP :4000"| MS
   MS -->|"ZK Proofs"| PS
   MS -->|"Public state & proofs"| MN
@@ -45,25 +45,25 @@ Unpaid invoices from large, reliable buyers could be financed. In practice that 
 - **Cost:** verifying, tracking and collecting each invoice by hand makes small invoices unprofitable to finance.
 
 ## Our solution
-We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-term receivable:
+We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-term receivable, split into lots so it can be funded by several investors:
 
 | Who | What they get |
 |---|---|
 | **Supplier (SME)** | Cash today instead of in 90 days, with no new loan on its books (it sells the invoice; it doesn't borrow) |
 | **Buyer (large company)** | Healthier, more reliable suppliers, while keeping its normal payment terms |
-| **Investor** | A short-term return backed by a large company's promise to pay, with an automatic payout at maturity |
+| **Investor** | Can start with one lot instead of a whole invoice, and spread money over many invoices. A short-term return backed by a large company's promise to pay, with an automatic payout at maturity |
 | **Platform (us)** | A fee on every financed invoice |
 
-**Example:** a LKR 1,000,000 invoice due in 90 days sells to an investor for about LKR 970,000. The supplier receives the cash immediately. On day 90 the buyer pays LKR 1,000,000 and the token holder collects it: about a 12% annualised return.
+**Example:** a LKR 1,000,000 invoice due in 90 days is sold as 10 lots of about LKR 97,000 each. The supplier receives the cash as each lot sells. On day 90 the buyer pays LKR 1,000,000 and every lot collects LKR 100,000: about a 12% annualised return.
 
 ## Why Cardano and Midnight
 - **Midnight makes the data private.** The buyer confirms an invoice with a zero-knowledge proof showing that it is an approved buyer, the invoice is addressed to it, the amount falls within a range and the due date is within 120 days. The proof reveals no names, prices or exact amount. Only an invoice fingerprint and an amount band become public.
 - **Midnight makes double financing impossible.** Every confirmed invoice's fingerprint enters a public registry, and a second attempt to register the same invoice is rejected. Anyone can check against the registry without learning what's in it.
-- **Cardano makes the claim liquid and the payout automatic.** The invoice token is a real on-chain asset that can be held or resold. The repay contract releases the buyer's payment only to whoever burns the token, so there is no collection agent and no manual reconciliation.
+- **Cardano makes the claim liquid and the payout automatic.** Each lot is a real on-chain asset that can be held or transferred. The repay contract releases one tenth of the buyer's payment for each lot token burned, so there is no collection agent and no manual reconciliation.
 - **Neither chain is enough alone.** A public chain alone exposes commercial data. A private database alone means trusting one company with both the money and the records.
 
 ## Business model
-- **Revenue:** a 1% platform fee on each financed invoice, deducted when the investor buys. Later we may add a small investor-side fee and premium credit analytics for financiers.
+- **Revenue:** a 1% platform fee on each financed invoice, deducted when an investor buys. Later we may add a small investor-side fee and premium credit analytics for financiers.
 - **Illustration (assumptions, not forecasts):** 200 invoices a month at an average LKR 1,000,000 is LKR 200 million financed and **LKR 2 million in monthly fees**. Costs are mostly blockchain fees and platform operations, so the margin grows with volume.
 - **Risk pricing:** the discount depends on the buyer's credit grade and the days to maturity: `price = face value × (1 − annual rate × days / 365)`. Our demo uses rates of 12% (grade A), 16% (grade B) and 20% (grade C).
 - **Reserve fund (planned):** a small share of each fee goes into a pool that absorbs late payments.
@@ -83,8 +83,8 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 | **The Midnight–Cardano link** | Today the platform reads the Midnight result and then authorises the Cardano token. When a native bridge is available, this step becomes trustless. |
 
 ## Roadmap
-- **Hackathon MVP:** private buyer confirmation, the double-financing registry, the token marketplace, and automatic repayment.
-- **Next:** collateral escrow for smaller buyers, resale of invoice tokens between investors, buyers generating proofs in their own wallets, and the reserve fund.
+- **Hackathon MVP:** private buyer confirmation, the double-financing registry, an open market where several investors fund one invoice in lots, and automatic repayment.
+- **Next:** collateral escrow for smaller buyers, a resale screen for lots, buyers generating proofs in their own wallets, and the reserve fund.
 - **Pilot:** one anchor buyer, its suppliers, and a licensed finance partner, with real LKR settlement.
 
 ## Sources
@@ -99,7 +99,7 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 | `contracts/midnight/` | Compact contract `invoice.compact` | Person B |
 | `midnight-service/` | Node + Midnight.js service (port 4000) | Person B |
 | `app/` | Next.js app (screens: Person A, API routes: Person B) | Both |
-| `scripts/` | One-off scripts (e.g. mint tLKR test token) | Person A |
+| `scripts/` | Mint the tLKR test token, test the lot rules and the full Cardano flow | Person A |
 | `docs/` | Business, architecture, demo script | Person B |
 
 ## Running locally
@@ -123,6 +123,12 @@ Copy `.env.example` to `app/.env.local`, set `NEXT_PUBLIC_BLOCKFROST_KEY` (Prepr
 app/node_modules/.bin/tsx scripts/mint-tlkr.ts
 ```
 Copy the printed `NEXT_PUBLIC_PLATFORM_ADDR`, `NEXT_PUBLIC_PLATFORM_PKH`, and `NEXT_PUBLIC_TLKR_POLICY` into `app/.env.local`, and distribute `~5,000,000 tLKR` each to your Buyer and Investor Lace wallets. *(Set `FAKE_CARDANO=1` in `app/.env.local` if testing the Midnight/API flow without live Cardano transactions.)*
+
+To run the whole Cardano flow on Preprod with two test investors (about 10 minutes, uses the platform wallet):
+```bash
+app/node_modules/.bin/tsx scripts/test-lots.ts                                  # lot rules, offline
+app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-flow.ts        # real Preprod transactions
+```
 
 ### 3. Midnight proof server & `midnight-service` (port 4000)
 Inside WSL Ubuntu (see `midnight-service/README.md` for full details):

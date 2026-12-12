@@ -7,10 +7,19 @@ import {
   createInvoice,
   fetchCompanies,
   listInvoices,
+  recordEvent,
   type CompaniesResponse,
 } from "@/lib/api";
-import { cancelListing } from "@/lib/buy";
-import { bandLabel, daysUntil, priceFor, split } from "@/lib/pricing";
+import { closeSale } from "@/lib/buy";
+import {
+  LOTS,
+  cashReceived,
+  isLotInvoice,
+  lotWord,
+  lotsSold,
+  splitLots,
+} from "@/lib/lots";
+import { bandLabel, daysUntil, priceFor } from "@/lib/pricing";
 import type { InvoiceRecord } from "@/lib/types";
 import {
   InvoiceRow,
@@ -80,11 +89,12 @@ export default function SupplierPage() {
     ) {
       return null;
     }
-    return priceFor(numericFaceValue, dueDays, selectedBuyer.grade);
+    const price = priceFor(numericFaceValue, dueDays, selectedBuyer.grade);
+    return Math.floor(price / LOTS) * LOTS;
   }, [numericFaceValue, dueDays, selectedBuyer]);
 
   const estSplit = useMemo(
-    () => (estPrice !== null ? split(estPrice) : null),
+    () => (estPrice !== null ? splitLots(estPrice, LOTS) : null),
     [estPrice]
   );
 
@@ -143,11 +153,11 @@ export default function SupplierPage() {
       });
       return;
     }
-    if (!Number.isInteger(numericFaceValue) || numericFaceValue <= 0) {
+    if (!Number.isInteger(numericFaceValue / LOTS) || numericFaceValue <= 0) {
       showToast({
         type: "error",
         title: "Invalid amount",
-        message: "Face value must be a whole number greater than 0 tLKR.",
+        message: `Face value must be a multiple of ${LOTS} tLKR, so it splits into ${LOTS} equal lots.`,
       });
       return;
     }
@@ -223,12 +233,12 @@ export default function SupplierPage() {
     }
   }
 
-  async function handleCancelListing(inv: InvoiceRecord) {
+  async function handleCloseSale(inv: InvoiceRecord) {
     if (!connected || !wallet) {
       showToast({
         type: "error",
         title: "Wallet not connected",
-        message: "Connect the Supplier Lace wallet to cancel this listing.",
+        message: "Connect the Supplier Lace wallet to close this sale.",
       });
       return;
     }
@@ -236,18 +246,21 @@ export default function SupplierPage() {
 
     setBusyId(inv.localId);
     try {
-      const txHash = await cancelListing(wallet, inv.id);
+      const kept = LOTS - lotsSold(inv);
+      const txHash = await closeSale(wallet, inv.id, kept);
+      await recordEvent(inv.localId, { event: "SALE_CLOSED", tx: txHash });
       triggerBalanceRefresh();
       showToast({
         type: "success",
-        title: "Listing cancelled on Cardano",
+        title: `Sale closed. You keep ${lotWord(kept)}`,
+        message: "Collect them from Portfolio after the buyer repays.",
         txHash,
       });
       await loadList();
     } catch (err) {
       showToast({
         type: "error",
-        title: "Cancel failed",
+        title: "Closing the sale failed",
         message: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -255,9 +268,6 @@ export default function SupplierPage() {
     }
   }
 
-  const funded = invoices.filter((i) =>
-    ["FUNDED", "REPAID", "CLOSED"].includes(i.status)
-  );
   const waiting = invoices.filter((i) =>
     ["DRAFT", "CONFIRMED", "LISTED"].includes(i.status)
   );
@@ -268,7 +278,7 @@ export default function SupplierPage() {
     <div className="space-y-6">
       <PageHeader
         title="Get your invoices paid early"
-        text="Upload an unpaid invoice. Once your buyer confirms it, an investor can fund it and you are paid in the same transaction."
+        text="Upload an unpaid invoice. Once your buyer confirms it, investors can buy it in 10 equal lots, and you are paid the moment each lot sells."
       />
 
       <Stats
@@ -276,7 +286,7 @@ export default function SupplierPage() {
           {
             label: "Cash received",
             value: money(
-              funded.reduce((t, i) => t + split(i.price).toSupplier, 0)
+              invoices.reduce((t, i) => t + cashReceived(i), 0)
             ),
             unit: "tLKR",
             tone: "good",
@@ -356,8 +366,8 @@ export default function SupplierPage() {
               Face value (tLKR)
               <input
                 type="number"
-                min={1}
-                step={1}
+                min={LOTS}
+                step={LOTS}
                 required
                 value={faceValue}
                 onChange={(e) => setFaceValue(e.target.value)}
@@ -465,8 +475,20 @@ export default function SupplierPage() {
                 <>
                   <span>{inv.localId}</span>
                   <span>Price {money(inv.price)}</span>
+                  {isLotInvoice(inv) && ["LISTED", "FUNDED", "REPAID", "CLOSED"].includes(inv.status) && (
+                    <span className="font-medium text-slate-700">
+                      {lotsSold(inv)} of {lotWord(LOTS)} sold
+                      {inv.lotsKept ? `, ${inv.lotsKept} kept` : ""}
+                    </span>
+                  )}
+                  {!isLotInvoice(inv) && inv.status === "LISTED" && (
+                    <span>Listed whole, before lots</span>
+                  )}
                   <TxLink tx={inv.mintTx} label="Mint Tx" />
                   <TxLink tx={inv.buyTx} label="Funded Tx" />
+                  {inv.purchases?.map((p) => (
+                    <TxLink key={p.tx} tx={p.tx} label={`${lotWord(p.lots)} sold`} />
+                  ))}
                 </>
               }
               action={
@@ -482,16 +504,17 @@ export default function SupplierPage() {
                     Upload again
                   </button>
                   {inv.status === "LISTED" &&
+                    isLotInvoice(inv) &&
                     inv.id &&
                     /^[0-9a-fA-F]{64}$/.test(inv.id) && (
                       <button
                         type="button"
                         disabled={busyId === inv.localId}
-                        onClick={() => void handleCancelListing(inv)}
+                        onClick={() => void handleCloseSale(inv)}
                         className={btn.danger}
                       >
                         <XCircle className="h-4 w-4" />
-                        Cancel
+                        Close sale, keep {lotWord(LOTS - lotsSold(inv))}
                       </button>
                     )}
                 </>

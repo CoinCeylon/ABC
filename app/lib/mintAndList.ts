@@ -5,6 +5,7 @@ import {
   mConStr0,
   deserializeAddress,
 } from "@meshsdk/core";
+import { LOTS } from "./lots";
 import {
   provider,
   nftCode,
@@ -15,20 +16,24 @@ import {
   nonCollateralUtxos,
 } from "./cardano";
 
+/** Mint all lots of one invoice and list each as its own coin, so investors can buy them separately. */
 export async function mintAndList(
   invoiceId: string,
   supplierAddr: string,
-  price: number
+  lotPrice: number
 ): Promise<string> {
   if (process.env.FAKE_CARDANO === "1") {
     console.log(
-      `[FAKE_CARDANO] would mint ${invoiceId} for ${supplierAddr} at ${price} tLKR`
+      `[FAKE_CARDANO] would mint ${LOTS} lots of ${invoiceId} for ${supplierAddr} at ${lotPrice} tLKR each`
     );
     return "fake-" + invoiceId.slice(0, 16);
   }
 
   assertCardanoConfigured();
 
+  if (!Number.isInteger(lotPrice) || lotPrice <= 0) {
+    throw new Error(`Lot price must be a whole number above 0, got ${lotPrice}`);
+  }
   if (!/^[0-9a-fA-F]{64}$/.test(invoiceId)) {
     throw new Error(
       `invoiceId must be a 32-byte (64-char) hex string, got "${invoiceId}"`
@@ -65,14 +70,16 @@ export async function mintAndList(
   const platformPkh = deserializeAddress(me).pubKeyHash;
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
-  await tx
-    .setNetwork("preprod")
+  tx.setNetwork("preprod")
     .mintPlutusScriptV3()
-    .mint("1", INVOICE_POLICY, invoiceId) // token name = 32-byte invoice id (64 hex)
+    .mint(String(LOTS), INVOICE_POLICY, invoiceId) // token name = 32-byte invoice id (64 hex)
     .mintingScript(nftCode)
-    .mintRedeemerValue(mConStr0([])) // MintInvoice
-    .txOut(MARKET_ADDR, [{ unit: INVOICE_POLICY + invoiceId, quantity: "1" }])
-    .txOutInlineDatumValue(mConStr0([supplierPkh, price, invoiceId])) // MarketDatum
+    .mintRedeemerValue(mConStr0([])); // MintInvoice
+  for (let i = 0; i < LOTS; i++) {
+    tx.txOut(MARKET_ADDR, [{ unit: INVOICE_POLICY + invoiceId, quantity: "1" }])
+      .txOutInlineDatumValue(mConStr0([supplierPkh, lotPrice, invoiceId])); // MarketDatum
+  }
+  await tx
     .requiredSignerHash(platformPkh)
     .txInCollateral(
       col.input.txHash,

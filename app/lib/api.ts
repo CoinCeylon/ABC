@@ -1,5 +1,6 @@
 // Client-side API wrapper for Person B's live Next.js backend routes.
 
+import type { InvoiceEvent } from "./lots";
 import type { Grade } from "./pricing";
 import type { InvoiceRecord, MarketListing, Status } from "./types";
 
@@ -62,20 +63,15 @@ export async function listMarket(): Promise<MarketListing[]> {
   return Array.isArray(json) ? (json as MarketListing[]) : [];
 }
 
-export async function patchInvoice(
+/** Tell the backend about a wallet transaction that succeeded. */
+export async function recordEvent(
   localId: string,
-  patch: {
-    status: Status;
-    buyTx?: string;
-    repayTx?: string;
-    redeemTx?: string;
-    investorAddr?: string;
-  }
+  event: InvoiceEvent
 ): Promise<InvoiceRecord> {
   const res = await fetch(`/api/invoices/${encodeURIComponent(localId)}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(patch),
+    body: JSON.stringify(event),
   });
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || "Failed to update invoice");

@@ -7,9 +7,10 @@ import {
   confirmInvoice,
   fetchCompanies,
   listInvoices,
-  patchInvoice,
+  recordEvent,
   type CompaniesResponse,
 } from "@/lib/api";
+import { LOTS, isLotInvoice, lotWord, lotsSold } from "@/lib/lots";
 import { repay } from "@/lib/repay";
 import type { InvoiceRecord } from "@/lib/types";
 import {
@@ -113,12 +114,12 @@ export default function BuyerPage() {
     setRepayingId(inv.localId);
     try {
       const txHash = await repay(wallet, inv.id, inv.faceValue);
-      await patchInvoice(inv.localId, { status: "REPAID", repayTx: txHash });
+      await recordEvent(inv.localId, { event: "REPAID", tx: txHash });
       triggerBalanceRefresh();
       showToast({
         type: "success",
         title: `Repaid ${inv.faceValue.toLocaleString()} tLKR into Repay Contract`,
-        message: "The token holder can now burn their token and collect.",
+        message: `Paid as ${LOTS} equal parts. Everyone holding lots can now collect their share.`,
         txHash,
       });
       await loadList();
@@ -212,6 +213,9 @@ export default function BuyerPage() {
               links={
                 <>
                   <span>{inv.localId}</span>
+                  {inv.status === "LISTED" && isLotInvoice(inv) && (
+                    <span>{lotsSold(inv)} of {lotWord(LOTS)} sold</span>
+                  )}
                   {inv.id && (
                     <span className="font-mono text-xs" title={inv.id}>
                       {inv.id.slice(0, 10)}…{inv.id.slice(-6)}
@@ -240,7 +244,7 @@ export default function BuyerPage() {
                       ? "Retry Cardano Mint"
                       : "Confirm (ZK Proof)"}
                   </button>
-                ) : inv.status === "FUNDED" ? (
+                ) : inv.status === "FUNDED" && isLotInvoice(inv) ? (
                   <button
                     type="button"
                     disabled={isRepaying}

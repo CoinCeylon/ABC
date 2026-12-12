@@ -1,13 +1,12 @@
-// app/lib/buy.ts : runs in the INVESTOR's (or SUPPLIER's for cancel) browser, signed with Lace
+// app/lib/buy.ts : runs in the INVESTOR's browser (or the SUPPLIER's, to close a sale), signed with Lace
 import {
   MeshTxBuilder,
   mConStr0,
   mConStr1,
   IWallet,
+  UTxO,
   deserializeDatum,
   deserializeAddress,
-  pubKeyAddress,
-  serializeAddressObj,
 } from "@meshsdk/core";
 import {
   provider,
@@ -22,129 +21,131 @@ import {
   pickCollateral,
   freshUtxos,
 } from "./cardano";
+import { lotWord } from "./lots";
+import { split } from "./pricing";
 
-function resolveSupplierAddressFromDatum(
-  plutusData: string | undefined
-): string | null {
-  if (!plutusData) return null;
-  try {
-    const decoded = deserializeDatum<{
-      fields?: Array<{ bytes?: string }>;
-    }>(plutusData);
-    const supplierPkh = decoded?.fields?.[0]?.bytes;
-    if (!supplierPkh) return null;
-    return serializeAddressObj(pubKeyAddress(supplierPkh), 0);
-  } catch {
-    return null;
-  }
+/** The unsold lots of an invoice: each is its own coin in the market contract, holding one token. */
+export async function findLots(
+  invoiceId: string,
+  supplierAddr: string,
+  price?: number // price of one lot; a lot at any other price is skipped
+): Promise<UTxO[]> {
+  const supplier = deserializeAddress(supplierAddr).pubKeyHash;
+  // Blockfrost answers 404 when nothing is there (any more)
+  const coins = await provider
+    .fetchAddressUTxOs(MARKET_ADDR, INVOICE_POLICY + invoiceId)
+    .catch(() => [] as UTxO[]);
+  return coins.filter((u) => {
+    if (!u.output.plutusData) return false;
+    try {
+      const d = deserializeDatum<{
+        fields: [{ bytes: string }, { int: number | bigint }, { bytes: string }];
+      }>(u.output.plutusData);
+      return (
+        d.fields[0].bytes === supplier &&
+        (price === undefined || Number(d.fields[1].int) === price)
+      );
+    } catch {
+      return false;
+    }
+  });
 }
 
-export async function buy(
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Buy some lots in one transaction: supplier paid, platform fee paid, lot tokens to the investor. */
+export async function buyLots(
   wallet: IWallet,
   invoiceId: string,
-  price: number,
-  supplierAddr?: string,
-  platformAddr?: string
+  lots: number,
+  lotPrice: number,
+  supplierAddr: string
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const unit = INVOICE_POLICY + invoiceId;
-  const [listing] = await provider.fetchAddressUTxOs(MARKET_ADDR, unit);
-  if (!listing) {
+  const available = await findLots(invoiceId, supplierAddr, lotPrice);
+  if (available.length < lots) {
     throw new Error(
-      `Listing UTxO not found at market contract for invoice ${invoiceId.slice(0, 12)}…`
+      available.length === 0
+        ? "No lots of this invoice are left on the market. Refresh the page."
+        : `Only ${lotWord(available.length)} left: someone else just bought some. Refresh the page and try again.`
     );
   }
-
-  const resolvedSupplierAddr =
-    supplierAddr || resolveSupplierAddressFromDatum(listing.output.plutusData);
-  if (!resolvedSupplierAddr) {
-    throw new Error("Could not determine supplier address from listing or datum");
-  }
-
-  const resolvedPlatformAddr = platformAddr || PLATFORM_ADDR;
-  if (!resolvedPlatformAddr) {
-    throw new Error("Platform address is not configured");
-  }
+  // Random lots, so two investors buying at the same moment rarely pick the same ones
+  const picked = shuffled(available).slice(0, lots);
 
   const me = await wallet.getChangeAddress();
   const col = await pickCollateral(wallet);
-
-  const fee = Math.floor(price / 100);
+  const { toSupplier, toPlatform } = split(lotPrice);
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
+  tx.setNetwork("preprod");
+  for (const lot of picked) {
+    tx.spendingPlutusScriptV3()
+      .txIn(lot.input.txHash, lot.input.outputIndex, lot.output.amount, lot.output.address)
+      .txInInlineDatumPresent()
+      .txInRedeemerValue(mConStr0([])) // Buy
+      .txInScript(marketCode);
+  }
   await tx
-    .setNetwork("preprod")
-    .spendingPlutusScriptV3()
-    .txIn(
-      listing.input.txHash,
-      listing.input.outputIndex,
-      listing.output.amount,
-      listing.output.address
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(mConStr0([])) // Buy
-    .txInScript(marketCode)
-    .txOut(resolvedSupplierAddr, [{ unit: TLKR, quantity: String(price - fee) }])
-    .txOut(resolvedPlatformAddr, [{ unit: TLKR, quantity: String(fee) }])
-    .txOut(me, [{ unit, quantity: "1" }]) // the invoice token comes to investor
-    .txInCollateral(
-      col.input.txHash,
-      col.input.outputIndex,
-      col.output.amount,
-      col.output.address
-    )
+    .txOut(supplierAddr, [{ unit: TLKR, quantity: String(toSupplier * lots) }])
+    .txOut(PLATFORM_ADDR, [{ unit: TLKR, quantity: String(toPlatform * lots) }])
+    .txOut(me, [{ unit: INVOICE_POLICY + invoiceId, quantity: String(lots) }])
+    .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
     .changeAddress(me)
     .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
     .complete();
 
-  const fixedHex = await fixScriptDataHash(tx.txHex);
-  const signedTx = await wallet.signTx(fixedHex, true);
+  const signedTx = await wallet.signTx(await fixScriptDataHash(tx.txHex), true);
   return wallet.submitTx(signedTx);
 }
 
-// Stretch goal (4.4 #1): supplier cancels listing before anyone buys
-export async function cancelListing(
+/** Supplier ends the sale early: every unsold lot goes back to their wallet. */
+export async function closeSale(
   wallet: IWallet,
-  invoiceId: string
+  invoiceId: string,
+  expected: number
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const unit = INVOICE_POLICY + invoiceId;
-  const [listing] = await provider.fetchAddressUTxOs(MARKET_ADDR, unit);
-  if (!listing) {
-    throw new Error("Listing UTxO not found at market contract");
-  }
-
   const me = await wallet.getChangeAddress();
-  const supplierPkh = deserializeAddress(me).pubKeyHash;
+  const unsold = await findLots(invoiceId, me);
+  if (unsold.length === 0) {
+    throw new Error(
+      "No unsold lots found for this wallet. Connect the wallet whose address is on the invoice."
+    );
+  }
+  if (unsold.length !== expected) {
+    throw new Error(
+      `Cardano shows ${lotWord(unsold.length)} unsold, but this page expected ${expected}. Wait a minute, refresh and try again.`
+    );
+  }
   const col = await pickCollateral(wallet);
 
   const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
+  tx.setNetwork("preprod");
+  for (const lot of unsold) {
+    tx.spendingPlutusScriptV3()
+      .txIn(lot.input.txHash, lot.input.outputIndex, lot.output.amount, lot.output.address)
+      .txInInlineDatumPresent()
+      .txInRedeemerValue(mConStr1([])) // Cancel
+      .txInScript(marketCode);
+  }
   await tx
-    .setNetwork("preprod")
-    .spendingPlutusScriptV3()
-    .txIn(
-      listing.input.txHash,
-      listing.input.outputIndex,
-      listing.output.amount,
-      listing.output.address
-    )
-    .txInInlineDatumPresent()
-    .txInRedeemerValue(mConStr1([])) // Cancel
-    .txInScript(marketCode)
-    .requiredSignerHash(supplierPkh)
-    .txInCollateral(
-      col.input.txHash,
-      col.input.outputIndex,
-      col.output.amount,
-      col.output.address
-    )
+    .txOut(me, [{ unit: INVOICE_POLICY + invoiceId, quantity: String(unsold.length) }])
+    .requiredSignerHash(deserializeAddress(me).pubKeyHash)
+    .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
     .changeAddress(me)
     .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
     .complete();
 
-  const fixedHex = await fixScriptDataHash(tx.txHex);
-  const signedTx = await wallet.signTx(fixedHex, true);
+  const signedTx = await wallet.signTx(await fixScriptDataHash(tx.txHex), true);
   return wallet.submitTx(signedTx);
 }

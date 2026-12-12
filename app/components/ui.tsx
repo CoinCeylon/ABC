@@ -124,6 +124,30 @@ export function Progress({ status }: { status: Status }) {
   );
 }
 
+/** Ten small blocks: filled = sold. */
+export function LotsBar({ sold, total }: { sold: number; total: number }) {
+  return (
+    <div>
+      <p className="text-sm">
+        <span className="font-semibold text-slate-900">
+          {sold} of {total}
+        </span>{" "}
+        <span className="text-slate-500">lots sold</span>
+      </p>
+      <div className="mt-1.5 flex max-w-xs gap-1" aria-hidden="true">
+        {Array.from({ length: total }, (_, i) => (
+          <span
+            key={i}
+            className={`h-2 flex-1 rounded-sm ${
+              i < sold ? "bg-brand-teal" : "bg-slate-200"
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function TxLink({ tx, label }: { tx?: string | null; label: string }) {
   if (!tx || tx.startsWith("fake-")) return null;
   return (
