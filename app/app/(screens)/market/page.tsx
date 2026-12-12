@@ -57,6 +57,11 @@ export default function MarketPage() {
 
     setFundingId(item.id);
     try {
+      const stillListed = (await listMarket()).some((l) => l.id === item.id);
+      if (!stillListed) {
+        await loadMarket();
+        throw new Error("This invoice is no longer for sale: it was sold out, closed or repaid.");
+      }
       const txHash = await buyLots(
         wallet,
         item.id,

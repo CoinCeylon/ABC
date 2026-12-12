@@ -53,7 +53,7 @@ export type InvoiceRecord = {
   offers?: Offer[];           // resale offers still open, one per seller and price
   trades?: Trade[];           // finished resales, oldest first
   offerTxs?: string[];        // Cardano txs that opened or withdrew an offer
-  lotsKept?: number;          // unsold lots the supplier took back when closing the sale
+  lotsKept?: number;          // unsold lots the supplier took back, before or after the buyer repaid
 
   confirmTx?: string;         // Midnight tx
   mintTx?: string;            // Cardano txs

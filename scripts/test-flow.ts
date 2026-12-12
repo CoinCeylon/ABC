@@ -1,6 +1,6 @@
 // scripts/test-flow.ts : full open-market flow on Cardano Preprod, using the app's own functions.
-// Two investors fund one invoice and trade a lot, the supplier keeps the unsold lots, the buyer repays,
-// all collect.
+// Two investors fund one invoice and trade a lot, the buyer repays with 2 lots unsold,
+// the supplier takes those back, all collect.
 // Also tries to take two lots while paying for one, and to withdraw someone else's offer: both must fail.
 // Run from the repo root: app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-flow.ts
 import crypto from "node:crypto";
@@ -155,11 +155,11 @@ async function main() {
   await done("6) Ann withdraws the other", await takeBackLots(w.ann, id, RESALE, 1));
   await expectEqual("Ann's lots", async () => await lotsOf(addr.ann), 2);
 
-  await done("7) supplier closes the sale", await takeBackLots(w.supplier, id, PRICE, 2));
+  await done("7) buyer repays with 2 lots unsold", await repay(platform as unknown as IWallet, id, FACE * LOTS));
+  await done("8) supplier takes the unsold lots back", await takeBackLots(w.supplier, id, PRICE, 2));
   await expectEqual("supplier's kept lots", async () => await lotsOf(addr.supplier), 2);
   await expectEqual("lots on the market", async () => await lotsOf(MARKET_ADDR), 0);
 
-  await done("8) buyer repays", await repay(platform as unknown as IWallet, id, FACE * LOTS));
   await done("9) Ann collects", await redeemLots(w.ann, id, 2, FACE), 0); // no pause: Ben may still see Ann's coins listed
   await done("10) Ben collects", await redeemLots(w.ben, id, 6, FACE), 0);
   await done("11) supplier collects", await redeemLots(w.supplier, id, 2, FACE));

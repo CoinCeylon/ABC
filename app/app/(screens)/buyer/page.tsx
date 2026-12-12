@@ -124,7 +124,9 @@ export default function BuyerPage() {
       showToast({
         type: "success",
         title: `Repaid ${inv.faceValue.toLocaleString()} tLKR into Repay Contract`,
-        message: `Paid as ${LOTS} equal parts. Everyone holding lots can now collect their share.`,
+        message: `Paid as ${LOTS} equal parts. Everyone holding lots can now collect their share.${
+          inv.status === "LISTED" ? " The unsold lots go back to the supplier." : ""
+        }`,
         txHash,
       });
       await loadList();
@@ -139,12 +141,15 @@ export default function BuyerPage() {
     }
   }
 
+  // the buyer owes the full amount however many lots were sold
+  const canRepay = (i: InvoiceRecord) =>
+    isLotInvoice(i) && (i.status === "LISTED" || i.status === "FUNDED");
   const sum = (list: InvoiceRecord[]) =>
     list.reduce((total, i) => total + i.faceValue, 0);
   const toConfirm = invoices.filter(
     (i) => i.status === "DRAFT" || i.status === "CONFIRMED"
   );
-  const toRepay = invoices.filter((i) => i.status === "FUNDED");
+  const toRepay = invoices.filter((i) => canRepay(i));
   const repaid = invoices.filter(
     (i) => i.status === "REPAID" || i.status === "CLOSED"
   );
@@ -268,7 +273,7 @@ export default function BuyerPage() {
                         : "Confirm (ZK Proof)"}
                     </button>
                   </>
-                ) : inv.status === "FUNDED" && isLotInvoice(inv) ? (
+                ) : canRepay(inv) ? (
                   <button
                     type="button"
                     disabled={isRepaying}

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useWallet } from "@meshsdk/react";
-import { CopyCheck, FileUp, Loader2, XCircle } from "lucide-react";
+import { CopyCheck, FileUp, Loader2, Undo2, XCircle } from "lucide-react";
 import {
   createInvoice,
   fetchCompanies,
@@ -18,6 +18,7 @@ import {
   lotPrice,
   lotWord,
   lotsSold,
+  lotsUnsold,
   splitLots,
 } from "@/lib/lots";
 import { bandLabel, daysUntil, priceFor } from "@/lib/pricing";
@@ -239,7 +240,7 @@ export default function SupplierPage() {
       showToast({
         type: "error",
         title: "Wallet not connected",
-        message: "Connect the Supplier Lace wallet to close this sale.",
+        message: "Connect the Supplier Lace wallet to take the unsold lots back.",
       });
       return;
     }
@@ -247,21 +248,26 @@ export default function SupplierPage() {
 
     setBusyId(inv.localId);
     try {
-      const kept = LOTS - lotsSold(inv);
+      const kept = lotsUnsold(inv);
+      const repaid = inv.status === "REPAID";
       const txHash = await takeBackLots(wallet, inv.id, lotPrice(inv), kept);
       await recordEvent(inv.localId, { event: "SALE_CLOSED", tx: txHash });
       triggerBalanceRefresh();
       showToast({
         type: "success",
-        title: `Sale closed. You keep ${lotWord(kept)}`,
-        message: "Collect them from Portfolio after the buyer repays.",
+        title: repaid
+          ? `${lotWord(kept)} back in your wallet`
+          : `Sale closed. You keep ${lotWord(kept)}`,
+        message: repaid
+          ? "The buyer has already repaid. Wait a minute, then collect them from Portfolio."
+          : "Collect them from Portfolio after the buyer repays.",
         txHash,
       });
       await loadList();
     } catch (err) {
       showToast({
         type: "error",
-        title: "Closing the sale failed",
+        title: "Taking the unsold lots back failed",
         message: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -504,18 +510,27 @@ export default function SupplierPage() {
                     <CopyCheck className="h-4 w-4 text-violet-700" />
                     Upload again
                   </button>
-                  {inv.status === "LISTED" &&
-                    isLotInvoice(inv) &&
+                  {isLotInvoice(inv) &&
+                    lotsUnsold(inv) > 0 &&
                     inv.id &&
                     /^[0-9a-fA-F]{64}$/.test(inv.id) && (
                       <button
                         type="button"
                         disabled={busyId === inv.localId}
                         onClick={() => void handleCloseSale(inv)}
-                        className={btn.danger}
+                        className={inv.status === "REPAID" ? btn.primary : btn.danger}
                       >
-                        <XCircle className="h-4 w-4" />
-                        Close sale, keep {lotWord(LOTS - lotsSold(inv))}
+                        {inv.status === "REPAID" ? (
+                          <>
+                            <Undo2 className="h-4 w-4" />
+                            Take back {lotWord(lotsUnsold(inv))} to collect
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-4 w-4" />
+                            Close sale, keep {lotWord(lotsUnsold(inv))}
+                          </>
+                        )}
                       </button>
                     )}
                 </>

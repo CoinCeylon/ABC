@@ -1,6 +1,6 @@
 // scripts/test-lots.ts : offline checks of the lot rules (no network, no wallet)
 // Run from the repo root: app/node_modules/.bin/tsx scripts/test-lots.ts
-import { applyEvent, cashReceived, fairLot, lotsSold, LOTS, position, splitLots, suggestedPrice, type InvoiceEvent } from "../app/lib/lots";
+import { applyEvent, cashReceived, fairLot, lotsSold, lotsUnsold, LOTS, position, splitLots, suggestedPrice, type InvoiceEvent } from "../app/lib/lots";
 import type { InvoiceRecord } from "../app/lib/types";
 
 let failed = 0;
@@ -16,7 +16,16 @@ check("6 of 10 sold: still on the market", part.status === "LISTED" && lotsSold(
 check("buying more lots than are left is refused", refuses(part, buy("t3", 5)));
 check("the same transaction can't be recorded twice", refuses(part, buy("t1", 1)));
 check("zero, part and negative lots are refused", [0, 1.5, -1].every((n) => refuses(part, buy("x", n))));
-check("repaying before funding ends is refused", refuses(part, { event: "REPAID", tx: "r" }));
+const early = run(part, { event: "REPAID", tx: "r" });
+check("the buyer can repay with 4 lots unsold", early.status === "REPAID" && lotsUnsold(early) === 4);
+check("the supplier then takes the 4 back, once", (() => {
+  const b = run(early, { event: "SALE_CLOSED", tx: "s" });
+  return b.status === "REPAID" && b.lotsKept === 4 && lotsUnsold(b) === 0 && refuses(b, { event: "SALE_CLOSED", tx: "s2" }) && refuses(b, buy("late", 1));
+})());
+check("investors can collect before the supplier takes lots back", run(early, collect("c1", 6)).status === "REPAID");
+check("all collected after an early repayment: closed", run(early, collect("c1", 6), { event: "SALE_CLOSED", tx: "s" }, collect("c2", 4)).status === "CLOSED");
+check("a purchase signed just before repayment is still recorded", lotsUnsold(run(early, buy("late", 1))) === 3 && refuses(early, buy("late", 5)));
+check("repaying twice is refused", refuses(early, { event: "REPAID", tx: "r2" }));
 check("collecting before repayment is refused", refuses(part, collect("c", 1)));
 check("an unknown event is refused", refuses(part, { event: "CLOSED", tx: "z" }) && refuses(part, {}));
 const full = run(part, buy("t3", 4));

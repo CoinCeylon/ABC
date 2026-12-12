@@ -20,6 +20,9 @@ export const isLotInvoice = (inv: InvoiceRecord) => inv.lots === LOTS;
 
 const sum = (list: { lots: number }[] = []) => list.reduce((t, x) => t + x.lots, 0);
 export const lotsSold = (inv: InvoiceRecord) => sum(inv.purchases);
+/** Lots still in the market contract from the first sale: not bought, and not taken back by the supplier. */
+export const lotsUnsold = (inv: InvoiceRecord) =>
+  ["LISTED", "REPAID"].includes(inv.status) ? LOTS - lotsSold(inv) - (inv.lotsKept ?? 0) : 0;
 export const lotsCollected = (inv: InvoiceRecord) => sum(inv.collections);
 
 export function cashReceived(inv: InvoiceRecord): number {
@@ -128,13 +131,20 @@ export function applyEvent(inv: InvoiceRecord, e: InvoiceEvent): Partial<Invoice
 
   switch (e.event) {
     case "BOUGHT": {
-      at("LISTED");
-      const purchases = [...(inv.purchases ?? []), entry(LOTS - lotsSold(inv))];
+      // REPAID: a purchase already being signed when the buyer repaid is real, so it must still be recorded
+      at("LISTED", "REPAID");
+      const purchases = [...(inv.purchases ?? []), entry(lotsUnsold(inv))];
+      if (inv.status === "REPAID") return { purchases };
       return { purchases, status: sum(purchases) === LOTS ? "FUNDED" : "LISTED" };
     }
     case "SALE_CLOSED":
-      at("LISTED");
-      return { status: "FUNDED", closeTx: e.tx, lotsKept: LOTS - lotsSold(inv) };
+      at("LISTED", "REPAID");
+      if (lotsUnsold(inv) < 1) throw new Error("There are no unsold lots to take back");
+      return {
+        status: inv.status === "REPAID" ? "REPAID" : "FUNDED",
+        closeTx: e.tx,
+        lotsKept: lotsUnsold(inv),
+      };
     case "OFFERED": {
       at("LISTED", "FUNDED");
       const { owned, offered } = position(inv, e.addr);
@@ -157,8 +167,8 @@ export function applyEvent(inv: InvoiceRecord, e: InvoiceEvent): Partial<Invoice
       const trade = { tx: e.tx, lots, price: e.price, from: e.from, to: addr, at: new Date().toISOString() };
       return { offers: withLots(offer, offer.lots - lots), trades: [...(inv.trades ?? []), trade] };
     }
-    case "REPAID":
-      at("FUNDED");
+    case "REPAID": // unsold lots stop selling, and the supplier takes them back
+      at("LISTED", "FUNDED");
       return { status: "REPAID", repayTx: e.tx };
     case "COLLECTED": {
       at("REPAID");

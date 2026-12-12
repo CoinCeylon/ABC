@@ -14,7 +14,7 @@ Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-con
 3. The platform mints 10 lot tokens on Cardano (each worth 10% of the invoice) and lists them in the market contract.
 4. Investors buy as many lots as they like; the supplier is paid in the same transaction (1% platform fee). The supplier can close the sale early and keep the unsold lots.
 5. Investors can resell lots to each other at their own price before the due date, so their money isn't locked in.
-6. On the due date the buyer repays into the repay contract; each investor burns their lot tokens and collects their share.
+6. On the due date the buyer repays into the repay contract, even if some lots were never sold (those go back to the supplier); each investor burns their lot tokens and collects their share.
 
 ## Architecture
 

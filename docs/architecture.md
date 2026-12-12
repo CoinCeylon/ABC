@@ -65,6 +65,7 @@ stateDiagram-v2
   LISTED --> LISTED: an investor buys some lots, supplier paid in the same tx
   LISTED --> FUNDED: last lot sold, or supplier closes the sale and keeps the rest
   FUNDED --> REPAID: buyer pays face value into repay contract, one coin per lot
+  LISTED --> REPAID: buyer repays with lots unsold, and the supplier takes those back
   REPAID --> CLOSED: every lot burned and collected
 ```
 
@@ -75,7 +76,7 @@ stateDiagram-v2
 - **Buying.** An investor takes any number of lots in one transaction. The market contract adds up what *all* the lots in the transaction cost and checks that the supplier and the platform received it.
 - **Closing the sale.** The supplier can take the unsold lots back at any time. They then collect on those lots like any other holder.
 - **Trading.** An investor can put lots into the same market contract at their own price, and another investor buys them the same way. The contract pays whoever listed the lot, and only they can take it back. The 1% fee applies to resales too.
-- **Repaying.** The buyer pays the full face value in one transaction, as 10 equal coins. The holder of each lot collects on their own, without waiting for the others.
+- **Repaying.** The buyer pays the full face value in one transaction, as 10 equal coins, whether or not every lot was sold. The app stops selling the rest, and the supplier takes them back and collects on them. The holder of each lot collects on their own, without waiting for the others.
 
 **Fair value.** The Trade screen shows what a lot is worth today: `payout × (1 − grade's yearly rate × days left / 365)`. It rises in a straight line to the full payout on the due date. It is a guide; sellers set their own price, up to the payout.
 
@@ -145,7 +146,7 @@ The investor market (`GET /api/market`) and trade screen (`GET /api/trade`) stri
 - **No logins yet.** The prototype has one shared `GET /api/invoices` for the supplier, buyer and portfolio screens, so anyone who can open the app can read the full records. In production each company signs in and sees only its own invoices.
 - **Trade records come from the app.** The chain decides who owns which lot. The list of offers and past trades is the app's own record of its transactions, so an offer made outside the app isn't shown.
 - **Offers end at repayment.** After the buyer repays, a seller takes unsold lots back and collects on them.
-- **Closing the sale is the supplier's job.** The buyer can repay once every lot is sold or the supplier has closed the sale.
+- **Unsold lots after repayment.** The app hides them at once, but the market contract doesn't know the invoice was repaid. Until whoever listed a lot takes it back, someone building their own transaction could still buy it at the listed price and collect the full payout. The seller gets that price but misses the rest of the return. The next contract version should refuse sales once the repayment has arrived.
 
 ## Networks and versions
 
