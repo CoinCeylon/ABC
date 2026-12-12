@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Loader2, Tag, Undo2 } from "lucide-react";
+import { ArrowRight, Loader2, Lock, Tag, Undo2 } from "lucide-react";
 import {
   fairLot,
   lotFace,
@@ -33,7 +33,27 @@ export function lowestPrice(item: TradeListing): number | null {
   return prices.length ? Math.min(...prices) : null;
 }
 
-/** Every open invoice with its prices, like a gold price board. */
+/** What a lot last sold for between investors, or its first sale price if it has never been resold. */
+export const priceNow = (item: TradeListing) =>
+  item.trades[item.trades.length - 1]?.price ?? lotPrice(item);
+
+/** The company that will pay, if it chose to show its name. */
+export const payerName = (item: TradeListing) => item.buyerName ?? "Private buyer";
+
+/** Change since the first sale, with a sign so it never depends on color alone. */
+function Change({ item }: { item: TradeListing }) {
+  if (!item.trades.length) return <span className="text-slate-500">Not resold yet</span>;
+  const change = priceNow(item) / lotPrice(item) - 1;
+  const text = `${Math.abs(change * 100).toFixed(2)}%`;
+  if (text === "0.00%") return <span className="text-slate-500">{text}</span>;
+  return change > 0 ? (
+    <span className="text-emerald-700">+{text}</span>
+  ) : (
+    <span className="text-red-700">−{text}</span>
+  );
+}
+
+/** Every open invoice with its prices, like a stock list. */
 export function PriceBoard({
   items,
   picked,
@@ -49,12 +69,12 @@ export function PriceBoard({
     <section className={panel}>
       <h2 className={heading}>Prices for one lot (tLKR)</h2>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[42rem] text-sm">
+        <table className="w-full min-w-[40rem] sm:min-w-[50rem] text-sm">
           <thead>
             <tr className="text-[13px] text-slate-500">
-              <th className="px-5 py-2.5 text-left font-medium">Invoice</th>
+              <th className="px-5 py-2.5 text-left font-medium">Buyer who pays</th>
+              <th className={head}>Price now</th>
               <th className={head}>Fair value today</th>
-              <th className={head}>Last trade</th>
               <th className={head}>Lowest price</th>
               <th className={head}>Return a year</th>
               <th className={`${head} pr-5`}>Pays on due date</th>
@@ -63,7 +83,6 @@ export function PriceBoard({
           <tbody>
             {items.map((i) => {
               const low = lowestPrice(i);
-              const last = i.trades[i.trades.length - 1];
               const active = i.localId === picked;
               return (
                 <tr
@@ -77,20 +96,36 @@ export function PriceBoard({
                     <button
                       type="button"
                       aria-pressed={active}
-                      className="rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-teal"
+                      className="flex items-center gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-teal"
                     >
-                      <span className="block font-semibold text-slate-900">
-                        {i.localId} · Grade {i.grade}
+                      <span
+                        aria-hidden="true"
+                        className={`hidden h-9 w-9 shrink-0 sm:flex items-center justify-center rounded-lg text-[13px] font-semibold ${
+                          i.buyerName ? "bg-brand-navy text-white" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {i.buyerName ? (
+                          i.buyerName.split(" ").slice(0, 2).map((w) => w[0]).join("")
+                        ) : (
+                          <Lock className="h-4 w-4" />
+                        )}
                       </span>
-                      <span className="block text-[13px] text-slate-500">
-                        {i.buyerName && `${i.buyerName} · `}Due {i.dueDate}
+                      <span>
+                        <span className="block font-semibold text-slate-900">{payerName(i)}</span>
+                        <span className="block text-[13px] text-slate-500">
+                          {i.localId} · Grade {i.grade}
+                          <span className="block sm:inline"><span className="hidden sm:inline"> · </span>Due {i.dueDate}</span>
+                        </span>
                       </span>
                     </button>
                   </td>
-                  <td className={`${cell} font-semibold text-brand-navy`}>
-                    {money(fairLot(i))}
+                  <td className={cell}>
+                    <span className="block font-semibold text-brand-navy">{money(priceNow(i))}</span>
+                    <span className="block text-[13px]">
+                      <Change item={i} />
+                    </span>
                   </td>
-                  <td className={cell}>{last ? money(last.price) : "None yet"}</td>
+                  <td className={cell}>{money(fairLot(i))}</td>
                   <td className={cell}>{low ? money(low) : "None for sale"}</td>
                   <td className={`${cell} font-semibold text-brand-teal`}>
                     {low ? pct(returnAt(i, low)) : ""}
@@ -102,6 +137,11 @@ export function PriceBoard({
           </tbody>
         </table>
       </div>
+      <p className="border-t border-slate-100 px-5 py-3 text-[13px] text-slate-500">
+        Price now is what a lot last sold for between investors, or its first sale price if it has
+        never been resold. The change is since the first sale. These are prices for lots of an
+        invoice, not shares in the company.
+      </p>
     </section>
   );
 }

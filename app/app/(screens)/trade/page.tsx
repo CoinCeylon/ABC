@@ -9,7 +9,7 @@ import { fairLot, lotFace, lotWord } from "@/lib/lots";
 import type { InvoiceRecord, Offer, TradeListing } from "@/lib/types";
 import { PageHeader, Stats, TxLink, btn, money } from "@/components/ui";
 import { PriceChart } from "@/components/PriceChart";
-import { OfferList, PriceBoard, SellForm, lowestPrice } from "@/components/TradePanels";
+import { OfferList, PriceBoard, SellForm, lowestPrice, payerName, priceNow } from "@/components/TradePanels";
 import { useToast } from "@/components/Toast";
 import { useWalletRefresh } from "@/components/Providers";
 
@@ -171,12 +171,8 @@ export default function TradePage() {
             <div className="min-w-0 space-y-6">
               <Stats
                 items={[
+                  { label: "Price now", value: money(priceNow(item)), unit: "tLKR" },
                   { label: "Fair value today", value: money(fairLot(item)), unit: "tLKR" },
-                  {
-                    label: "Last trade",
-                    value: trades[0] ? money(trades[0].price) : "None",
-                    unit: trades[0] && "tLKR",
-                  },
                   {
                     label: "Lowest price",
                     value: low ? money(low) : "None",
@@ -187,7 +183,7 @@ export default function TradePage() {
 
               <section className={`${panel} p-5`}>
                 <h2 className="mb-1 text-base font-semibold text-brand-navy">
-                  {item.localId}: price until the due date
+                  {payerName(item)} ({item.localId}): price until the due date
                 </h2>
                 <PriceChart item={item} />
                 <p className="mt-2 text-[13px] text-slate-500">
