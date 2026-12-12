@@ -1,6 +1,6 @@
 // GET /api/trade -> TradeListing[]
 // Invoices whose lots investors can trade, plus repaid ones with offers still to take back.
-// Names, invoice numbers, descriptions and PDFs are left out, as on the market.
+// The same details are left out as on the market.
 import { NextResponse } from "next/server";
 import { isLotInvoice, LOTS, lotsSold } from "../../../lib/lots";
 import { bandLabel } from "../../../lib/pricing";
@@ -29,6 +29,7 @@ export async function GET() {
       supplierAddr: i.supplierAddr,
       offers: i.offers ?? [],
       trades: i.trades ?? [],
+      buyerName: i.showBuyer ? i.buyerName : undefined,
     }));
   return NextResponse.json(listings);
 }

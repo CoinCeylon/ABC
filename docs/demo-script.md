@@ -27,6 +27,7 @@ One story, start to finish: **Lanka Packaging** sells LKR 1,000,000 of cartons t
 
 ## If something is slow
 - A Midnight proof plus transaction takes about a minute. Record it in full, then cut the wait down in editing and show a small "proof generating, ~1 min" caption.
+- Leave **Show my company name to investors** unticked in the main take, because the Market step says "no names". If a judge asks how investors trust an unnamed buyer, show this choice: privacy is the default, and the company controls it.
 - If Cardano minting fails during recording, the invoice stays `CONFIRMED` and pressing Confirm again retries only the Cardano step.
 
 ## Numbers used (check before recording)

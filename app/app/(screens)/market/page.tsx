@@ -120,8 +120,8 @@ export default function MarketPage() {
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" />
         <span>
           <strong>Names stay private.</strong> Midnight proved that an approved
-          buyer confirmed each invoice, without showing who the buyer or
-          supplier is.
+          buyer confirmed each invoice, without showing who it is. You see a
+          company&apos;s name only if that company chose to show it.
         </span>
       </p>
 
@@ -154,7 +154,8 @@ export default function MarketPage() {
                       Grade {item.grade}
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-medium text-brand-teal">
-                      <ShieldCheck className="h-4 w-4" /> Approved buyer
+                      <ShieldCheck className="h-4 w-4" />
+                      {item.buyerName ? `${item.buyerName}, approved buyer` : "Approved buyer"}
                     </span>
                     <span className="text-slate-500">{item.bandLabel}</span>
                   </div>

@@ -1,5 +1,6 @@
 // GET /api/market -> MarketListing[]
-// What investors see. Names, invoice numbers, descriptions and PDFs are stripped here:
+// What investors see. Supplier names, invoice numbers, descriptions and PDFs are stripped here, and so is the buyer's
+// name unless the buyer chose to show it:
 // this is where the privacy promise becomes visible on screen.
 import { NextResponse } from "next/server";
 import { isLotInvoice, LOTS, lotsSold } from "../../../lib/lots";
@@ -25,6 +26,7 @@ export async function GET() {
       price: i.price,
       lots: LOTS,
       lotsSold: lotsSold(i),
+      buyerName: i.showBuyer ? i.buyerName : undefined,
       returnPa: returnPa(i.faceValue, i.price, i.dueDays),
       supplierAddr: i.supplierAddr,
     }));

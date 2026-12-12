@@ -35,6 +35,7 @@ export type InvoiceRecord = {
   supplierAddr: string;       // Cardano address that receives tLKR
   buyerId: string;
   buyerName: string;
+  showBuyer?: boolean;        // the buyer chose to show its name to investors (off unless true)
   grade: Grade;
 
   faceValue: number;          // LKR / tLKR due at maturity
@@ -63,7 +64,8 @@ export type InvoiceRecord = {
   investorAddr?: string;
 };
 
-// What investors see on the market: NO names, NO invoice number, NO PDF
+// What investors see on the market: NO supplier name, NO invoice number, NO PDF,
+// and the buyer's name only if the buyer chose to show it
 export type MarketListing = {
   id: string;
   localId: string;
@@ -76,11 +78,12 @@ export type MarketListing = {
   price: number;
   lots: number;
   lotsSold: number;
+  buyerName?: string;
   returnPa: number;           // e.g. 0.1237 = 12.37% a year
   supplierAddr: string;       // needed to build the Buy transaction (an address, not a name)
 };
 
-// One invoice on the Trade screen: what every investor may see. Addresses, never names.
+// One invoice on the Trade screen: what every investor may see. Addresses, and the buyer's name only if it chose to show it.
 export type TradeListing = {
   id: string;
   localId: string;
@@ -96,4 +99,5 @@ export type TradeListing = {
   supplierAddr: string;
   offers: Offer[];
   trades: Trade[];
+  buyerName?: string;
 };

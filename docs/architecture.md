@@ -125,7 +125,8 @@ Then it publishes two things: the invoice id into `usedInvoices`, and the amount
 
 | Data | Midnight | Cardano | Platform only |
 |---|---|---|---|
-| Buyer and supplier names | no | no | yes |
+| Supplier name | no | no | yes |
+| Buyer name | no | no | yes; investors see it only if the buyer ticks "Show my company name to investors" when confirming |
 | Invoice number, description, PDF | no | no | yes |
 | Exact amount | no | price of each lot when listed, face value when repaid | yes |
 | Amount band (under 500k / 500k–2M / 2M+) | yes | no | yes |
@@ -133,7 +134,7 @@ Then it publishes two things: the invoice id into `usedInvoices`, and the amount
 | Approved buyers | Merkle root and hashed public keys only | no | yes |
 | Supplier's Cardano address | no (only its hash, inside the proof) | yes, it receives the payment | yes |
 
-The investor market (`GET /api/market`) strips names, invoice numbers, descriptions and PDFs before anything reaches the screen.
+The investor market (`GET /api/market`) and trade screen (`GET /api/trade`) strip supplier names, invoice numbers, descriptions and PDFs, and the buyer's name unless the buyer chose to show it.
 
 ## Trust and its limits (prototype)
 
@@ -141,6 +142,7 @@ The investor market (`GET /api/market`) strips names, invoice numbers, descripti
 - **The bridge is the platform.** Cardano can't read Midnight state yet, so the platform reads the Midnight registry and then mints. The registry is public, so anyone can check that every minted token name is a registered Midnight id. When a trustless bridge exists, this step can move on-chain.
 - **One transaction at a time.** midnight-service queues Midnight transactions (`serial` in `src/util.ts`) so they don't compete for the same wallet coins.
 
+- **No logins yet.** The prototype has one shared `GET /api/invoices` for the supplier, buyer and portfolio screens, so anyone who can open the app can read the full records. In production each company signs in and sees only its own invoices.
 - **Trade records come from the app.** The chain decides who owns which lot. The list of offers and past trades is the app's own record of its transactions, so an offer made outside the app isn't shown.
 - **Offers end at repayment.** After the buyer repays, a seller takes unsold lots back and collects on them.
 - **Closing the sale is the supplier's job.** The buyer can repay once every lot is sold or the supplier has closed the sale.

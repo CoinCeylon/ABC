@@ -38,6 +38,7 @@ export default function BuyerPage() {
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>("");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showName, setShowName] = useState<Record<string, boolean>>({});
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [repayingId, setRepayingId] = useState<string | null>(null);
 
@@ -69,10 +70,14 @@ export default function BuyerPage() {
     void loadList();
   }, [loadList]);
 
+  // hidden unless the buyer ticks the box; a retry keeps the earlier choice
+  const namePicked = (inv: InvoiceRecord) =>
+    showName[inv.localId] ?? inv.showBuyer ?? false;
+
   async function handleConfirm(inv: InvoiceRecord) {
     setConfirmingId(inv.localId);
     try {
-      const updated = await confirmInvoice(inv.localId);
+      const updated = await confirmInvoice(inv.localId, namePicked(inv));
       showToast({
         type: "success",
         title: "Midnight ZK Proof Verified & Listed on Cardano",
@@ -221,29 +226,48 @@ export default function BuyerPage() {
                       {inv.id.slice(0, 10)}…{inv.id.slice(-6)}
                     </span>
                   )}
+                  {inv.mintTx && (
+                    <span>
+                      Company name {inv.showBuyer ? "shown to" : "hidden from"} investors
+                    </span>
+                  )}
                   <TxLink tx={inv.mintTx} label="Mint Tx" />
                   <TxLink tx={inv.repayTx} label="Repay Tx" />
                 </>
               }
               action={
                 inv.status === "DRAFT" || inv.status === "CONFIRMED" ? (
-                  <button
-                    type="button"
-                    disabled={isConfirming}
-                    onClick={() => void handleConfirm(inv)}
-                    className={btn.midnight}
-                  >
-                    {isConfirming ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="h-4 w-4" />
-                    )}
-                    {isConfirming
-                      ? "Generating zero-knowledge proof…"
-                      : inv.status === "CONFIRMED"
-                      ? "Retry Cardano Mint"
-                      : "Confirm (ZK Proof)"}
-                  </button>
+                  <>
+                    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-slate-700 sm:mr-2">
+                      <input
+                        type="checkbox"
+                        checked={namePicked(inv)}
+                        disabled={isConfirming}
+                        onChange={(e) =>
+                          setShowName((s) => ({ ...s, [inv.localId]: e.target.checked }))
+                        }
+                        className="h-4 w-4 accent-violet-700"
+                      />
+                      Show my company name to investors
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isConfirming}
+                      onClick={() => void handleConfirm(inv)}
+                      className={btn.midnight}
+                    >
+                      {isConfirming ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-4 w-4" />
+                      )}
+                      {isConfirming
+                        ? "Generating zero-knowledge proof…"
+                        : inv.status === "CONFIRMED"
+                        ? "Retry Cardano Mint"
+                        : "Confirm (ZK Proof)"}
+                    </button>
+                  </>
                 ) : inv.status === "FUNDED" && isLotInvoice(inv) ? (
                   <button
                     type="button"

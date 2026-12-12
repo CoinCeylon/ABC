@@ -82,7 +82,7 @@ export function PriceBoard({
                         {i.localId} · Grade {i.grade}
                       </span>
                       <span className="block text-[13px] text-slate-500">
-                        Due {i.dueDate}
+                        {i.buyerName && `${i.buyerName} · `}Due {i.dueDate}
                       </span>
                     </button>
                   </td>

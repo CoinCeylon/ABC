@@ -238,6 +238,7 @@ export default function PortfolioPage() {
                     ? isLotInvoice(rec)
                       ? [
                           `${item.owned + item.collected} of ${lotWord(LOTS)}`,
+                          rec.showBuyer && rec.buyerName,
                           `Grade ${rec.grade}`,
                           item.perLot > 0 && `${money(item.perLot)} tLKR each`,
                           item.offered > 0 && `${item.offered} offered for sale`,

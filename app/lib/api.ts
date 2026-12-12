@@ -44,10 +44,17 @@ export async function listInvoices(filter?: {
   return Array.isArray(json) ? (json as InvoiceRecord[]) : [];
 }
 
-export async function confirmInvoice(localId: string): Promise<InvoiceRecord> {
+export async function confirmInvoice(
+  localId: string,
+  showBuyer: boolean
+): Promise<InvoiceRecord> {
   const res = await fetch(
     `/api/invoices/${encodeURIComponent(localId)}/confirm`,
-    { method: "POST" }
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ showBuyer }),
+    }
   );
   const json = await res.json();
   if (!res.ok) {

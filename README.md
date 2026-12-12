@@ -59,6 +59,7 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 
 ## Why Cardano and Midnight
 - **Midnight makes the data private.** The buyer confirms an invoice with a zero-knowledge proof showing that it is an approved buyer, the invoice is addressed to it, the amount falls within a range and the due date is within 120 days. The proof reveals no names, prices or exact amount. Only an invoice fingerprint and an amount band become public.
+- **The buyer stays in control.** Its name is hidden from investors by default. A well-known buyer can choose to show it when confirming, to attract investors faster. Either way the name never goes on-chain.
 - **Midnight makes double financing impossible.** Every confirmed invoice's fingerprint enters a public registry, and a second attempt to register the same invoice is rejected. Anyone can check against the registry without learning what's in it.
 - **Cardano makes the claim liquid and the payout automatic.** Each lot is a real on-chain asset that can be held, or sold to another investor on the Trade screen. The repay contract releases one tenth of the buyer's payment for each lot token burned, so there is no collection agent and no manual reconciliation.
 - **Neither chain is enough alone.** A public chain alone exposes commercial data. A private database alone means trusting one company with both the money and the records.
