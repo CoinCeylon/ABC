@@ -1,5 +1,5 @@
 import React from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2, Minus, Plus } from "lucide-react";
 import { explorerTxUrl } from "@/lib/cardano";
 import type { Status } from "@/lib/types";
 
@@ -144,6 +144,58 @@ export function LotsBar({ sold, total }: { sold: number; total: number }) {
           />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Choose how many lots: minus, plus, or all of them. */
+export function LotStepper({
+  value,
+  max,
+  disabled,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  disabled?: boolean;
+  onChange: (n: number) => void;
+}) {
+  const step =
+    "flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40";
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <button
+        type="button"
+        aria-label="One lot fewer"
+        disabled={disabled || value <= 1}
+        onClick={() => onChange(value - 1)}
+        className={step}
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <span
+        aria-live="polite"
+        className="w-8 text-center text-xl font-bold tabular-nums text-brand-navy"
+      >
+        {value}
+      </span>
+      <button
+        type="button"
+        aria-label="One lot more"
+        disabled={disabled || value >= max}
+        onClick={() => onChange(value + 1)}
+        className={step}
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        disabled={disabled || value >= max}
+        onClick={() => onChange(max)}
+        className="min-h-10 px-2 text-sm font-semibold text-brand-teal hover:underline disabled:opacity-40"
+      >
+        All {max}
+      </button>
     </div>
   );
 }

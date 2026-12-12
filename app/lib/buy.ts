@@ -1,4 +1,4 @@
-// app/lib/buy.ts : runs in the INVESTOR's browser (or the SUPPLIER's, to close a sale), signed with Lace
+// app/lib/buy.ts : runs in the INVESTOR's browser (or the seller's, to offer lots or take them back), signed with Lace
 import {
   MeshTxBuilder,
   mConStr0,
@@ -16,6 +16,7 @@ import {
   PLATFORM_ADDR,
   TLKR,
   assertCardanoConfigured,
+  buildSkippingSpent,
   fixScriptDataHash,
   nonCollateralUtxos,
   pickCollateral,
@@ -24,13 +25,13 @@ import {
 import { lotWord } from "./lots";
 import { split } from "./pricing";
 
-/** The unsold lots of an invoice: each is its own coin in the market contract, holding one token. */
+/** Lots this seller has in the market contract. Each is its own coin, holding one token. */
 export async function findLots(
   invoiceId: string,
-  supplierAddr: string,
-  price?: number // price of one lot; a lot at any other price is skipped
+  sellerAddr: string,
+  price: number // price of one lot; a lot at any other price is skipped
 ): Promise<UTxO[]> {
-  const supplier = deserializeAddress(supplierAddr).pubKeyHash;
+  const seller = deserializeAddress(sellerAddr).pubKeyHash;
   // Blockfrost answers 404 when nothing is there (any more)
   const coins = await provider
     .fetchAddressUTxOs(MARKET_ADDR, INVOICE_POLICY + invoiceId)
@@ -42,8 +43,7 @@ export async function findLots(
         fields: [{ bytes: string }, { int: number | bigint }, { bytes: string }];
       }>(u.output.plutusData);
       return (
-        d.fields[0].bytes === supplier &&
-        (price === undefined || Number(d.fields[1].int) === price)
+        d.fields[0].bytes === seller && Number(d.fields[1].int) === price
       );
     } catch {
       return false;
@@ -60,66 +60,94 @@ function shuffled<T>(list: T[]): T[] {
   return out;
 }
 
-/** Buy some lots in one transaction: supplier paid, platform fee paid, lot tokens to the investor. */
+/** Buy some lots in one transaction: seller paid, platform fee paid, lot tokens to the investor.
+ *  The seller is the supplier, or an investor reselling. */
 export async function buyLots(
   wallet: IWallet,
   invoiceId: string,
   lots: number,
   lotPrice: number,
-  supplierAddr: string
+  sellerAddr: string
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const available = await findLots(invoiceId, supplierAddr, lotPrice);
-  if (available.length < lots) {
-    throw new Error(
-      available.length === 0
-        ? "No lots of this invoice are left on the market. Refresh the page."
-        : `Only ${lotWord(available.length)} left: someone else just bought some. Refresh the page and try again.`
-    );
-  }
-  // Random lots, so two investors buying at the same moment rarely pick the same ones
-  const picked = shuffled(available).slice(0, lots);
-
+  const listed = await findLots(invoiceId, sellerAddr, lotPrice);
   const me = await wallet.getChangeAddress();
   const col = await pickCollateral(wallet);
-  const { toSupplier, toPlatform } = split(lotPrice);
+  const coins = nonCollateralUtxos(await freshUtxos(wallet), col);
+  const { toSupplier: toSeller, toPlatform } = split(lotPrice);
 
-  const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
-  tx.setNetwork("preprod");
-  for (const lot of picked) {
-    tx.spendingPlutusScriptV3()
-      .txIn(lot.input.txHash, lot.input.outputIndex, lot.output.amount, lot.output.address)
-      .txInInlineDatumPresent()
-      .txInRedeemerValue(mConStr0([])) // Buy
-      .txInScript(marketCode);
-  }
-  await tx
-    .txOut(supplierAddr, [{ unit: TLKR, quantity: String(toSupplier * lots) }])
-    .txOut(PLATFORM_ADDR, [{ unit: TLKR, quantity: String(toPlatform * lots) }])
-    .txOut(me, [{ unit: INVOICE_POLICY + invoiceId, quantity: String(lots) }])
-    .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
-    .changeAddress(me)
-    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
-    .complete();
+  const txHex = await buildSkippingSpent(async (usable) => {
+    const available = listed.filter(usable);
+    if (available.length < lots) {
+      throw new Error(
+        available.length === 0
+          ? "None of these lots are left. Refresh the page."
+          : `Only ${lotWord(available.length)} left: someone else just bought some. Refresh the page and try again.`
+      );
+    }
+    // Random lots, so two investors buying at the same moment rarely pick the same ones
+    const picked = shuffled(available).slice(0, lots);
 
-  const signedTx = await wallet.signTx(await fixScriptDataHash(tx.txHex), true);
+    const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
+    tx.setNetwork("preprod");
+    for (const lot of picked) {
+      tx.spendingPlutusScriptV3()
+        .txIn(lot.input.txHash, lot.input.outputIndex, lot.output.amount, lot.output.address)
+        .txInInlineDatumPresent()
+        .txInRedeemerValue(mConStr0([])) // Buy
+        .txInScript(marketCode);
+    }
+    tx.txOut(sellerAddr, [{ unit: TLKR, quantity: String(toSeller * lots) }]);
+    // under 100 tLKR a lot, 1% rounds down to nothing
+    if (toPlatform > 0) tx.txOut(PLATFORM_ADDR, [{ unit: TLKR, quantity: String(toPlatform * lots) }]);
+    await tx
+      .txOut(me, [{ unit: INVOICE_POLICY + invoiceId, quantity: String(lots) }])
+      .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
+      .changeAddress(me)
+      .selectUtxosFrom(coins.filter(usable))
+      .complete();
+    return tx.txHex;
+  });
+
+  const signedTx = await wallet.signTx(await fixScriptDataHash(txHex), true);
   return wallet.submitTx(signedTx);
 }
 
-/** Supplier ends the sale early: every unsold lot goes back to their wallet. */
-export async function closeSale(
+/** Put lots I own up for sale to other investors: each goes into the market contract at my price. */
+export async function offerLots(
   wallet: IWallet,
   invoiceId: string,
+  lots: number,
+  price: number
+): Promise<string> {
+  assertCardanoConfigured();
+
+  const me = await wallet.getChangeAddress();
+  const tx = new MeshTxBuilder({ fetcher: provider });
+  tx.setNetwork("preprod");
+  for (let i = 0; i < lots; i++) {
+    tx.txOut(MARKET_ADDR, [{ unit: INVOICE_POLICY + invoiceId, quantity: "1" }])
+      .txOutInlineDatumValue(mConStr0([deserializeAddress(me).pubKeyHash, price, invoiceId])); // MarketDatum
+  }
+  await tx.changeAddress(me).selectUtxosFrom(await freshUtxos(wallet)).complete();
+  return wallet.submitTx(await wallet.signTx(tx.txHex));
+}
+
+/** Take my own lots at this price back out of the market: a supplier's unsold lots, or a resale offer. */
+export async function takeBackLots(
+  wallet: IWallet,
+  invoiceId: string,
+  price: number,
   expected: number
 ): Promise<string> {
   assertCardanoConfigured();
 
   const me = await wallet.getChangeAddress();
-  const unsold = await findLots(invoiceId, me);
+  const unsold = await findLots(invoiceId, me, price);
   if (unsold.length === 0) {
     throw new Error(
-      "No unsold lots found for this wallet. Connect the wallet whose address is on the invoice."
+      "None of this wallet's lots are in the market at that price. Connect the wallet that listed them."
     );
   }
   if (unsold.length !== expected) {

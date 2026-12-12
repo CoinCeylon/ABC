@@ -17,6 +17,10 @@ export type Buyer = Company & { grade: Grade; paymentTermsDays: number };
 // One Buy or Collect transaction
 export type LotEntry = { tx: string; lots: number; addr: string };
 
+// Lots an investor has put up for sale, and lots that changed hands between investors. Price is per lot.
+export type Offer = { addr: string; lots: number; price: number };
+export type Trade = { tx: string; lots: number; price: number; from: string; to: string; at: string };
+
 // One invoice in data/invoices.json (full record, platform-only)
 export type InvoiceRecord = {
   localId: string;            // "inv-0007", used before the Midnight id exists
@@ -45,6 +49,9 @@ export type InvoiceRecord = {
   lots?: number;              // equal parts it is sold in; missing on invoices sold whole, before lots existed
   purchases?: LotEntry[];     // who bought how many lots
   collections?: LotEntry[];   // who collected how many lots
+  offers?: Offer[];           // resale offers still open, one per seller and price
+  trades?: Trade[];           // finished resales, oldest first
+  offerTxs?: string[];        // Cardano txs that opened or withdrew an offer
   lotsKept?: number;          // unsold lots the supplier took back when closing the sale
 
   confirmTx?: string;         // Midnight tx
@@ -71,4 +78,22 @@ export type MarketListing = {
   lotsSold: number;
   returnPa: number;           // e.g. 0.1237 = 12.37% a year
   supplierAddr: string;       // needed to build the Buy transaction (an address, not a name)
+};
+
+// One invoice on the Trade screen: what every investor may see. Addresses, never names.
+export type TradeListing = {
+  id: string;
+  localId: string;
+  status: Status;
+  grade: Grade;
+  bandLabel: string;
+  faceValue: number;
+  price: number;
+  createdAt: string;
+  dueDate: string;
+  dueDays: number;
+  lotsLeft: number;           // unsold lots the supplier still offers on the Market
+  supplierAddr: string;
+  offers: Offer[];
+  trades: Trade[];
 };

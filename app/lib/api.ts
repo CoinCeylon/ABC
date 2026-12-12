@@ -2,7 +2,7 @@
 
 import type { InvoiceEvent } from "./lots";
 import type { Grade } from "./pricing";
-import type { InvoiceRecord, MarketListing, Status } from "./types";
+import type { InvoiceRecord, MarketListing, Status, TradeListing } from "./types";
 
 export interface CompaniesResponse {
   suppliers: Array<{ id: string; name: string }>;
@@ -61,6 +61,13 @@ export async function listMarket(): Promise<MarketListing[]> {
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || "Failed to load market");
   return Array.isArray(json) ? (json as MarketListing[]) : [];
+}
+
+export async function listTrade(): Promise<TradeListing[]> {
+  const res = await fetch("/api/trade", { cache: "no-store" });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "Failed to load the trade screen");
+  return Array.isArray(json) ? (json as TradeListing[]) : [];
 }
 
 /** Tell the backend about a wallet transaction that succeeded. */

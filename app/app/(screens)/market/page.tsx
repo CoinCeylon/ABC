@@ -2,12 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
-import { Loader2, Lock, Minus, Plus, ShieldCheck, TrendingUp } from "lucide-react";
+import { Loader2, Lock, ShieldCheck, TrendingUp } from "lucide-react";
 import { listMarket, recordEvent } from "@/lib/api";
 import { buyLots } from "@/lib/buy";
 import { lotFace, lotPrice, lotWord, splitLots } from "@/lib/lots";
 import type { MarketListing } from "@/lib/types";
-import { LotsBar, PageHeader, Stats, btn, money } from "@/components/ui";
+import { LotStepper, LotsBar, PageHeader, Stats, btn, money } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useWalletRefresh } from "@/components/Providers";
 
@@ -143,10 +143,6 @@ export default function MarketPage() {
             const { toSupplier, toPlatform } = splitLots(item.price, lots);
             const pay = lotPrice(item) * lots;
             const collect = lotFace(item) * lots;
-            const pick = (n: number) =>
-              setPicks((p) => ({ ...p, [item.id]: n }));
-            const step =
-              "flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40";
             return (
               <article
                 key={item.id}
@@ -199,40 +195,12 @@ export default function MarketPage() {
                 <div className="flex flex-col justify-between gap-5 border-t border-slate-200 bg-slate-50 p-5 sm:p-6 md:border-l md:border-t-0">
                   <div>
                     <p className="text-[13px] text-slate-500">Lots to buy</p>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label="One lot fewer"
-                        disabled={isFunding || lots <= 1}
-                        onClick={() => pick(lots - 1)}
-                        className={step}
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span
-                        aria-live="polite"
-                        className="w-8 text-center text-xl font-bold tabular-nums text-brand-navy"
-                      >
-                        {lots}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="One lot more"
-                        disabled={isFunding || lots >= lotsLeft(item)}
-                        onClick={() => pick(lots + 1)}
-                        className={step}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isFunding || lots >= lotsLeft(item)}
-                        onClick={() => pick(lotsLeft(item))}
-                        className="min-h-10 px-2 text-sm font-semibold text-brand-teal hover:underline disabled:opacity-40"
-                      >
-                        All {lotsLeft(item)}
-                      </button>
-                    </div>
+                    <LotStepper
+                      value={lots}
+                      max={lotsLeft(item)}
+                      disabled={isFunding}
+                      onChange={(n) => setPicks((p) => ({ ...p, [item.id]: n }))}
+                    />
                     <p className="mt-4 text-[13px] text-slate-500">You pay today</p>
                     <p className="text-[28px] font-bold leading-tight tabular-nums tracking-tight text-brand-navy">
                       {money(pay)}

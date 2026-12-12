@@ -154,6 +154,29 @@ export async function pickCollateral(wallet: BrowserWalletLike): Promise<UTxO> {
   );
 }
 
+/**
+ * Build a transaction, and rebuild it without any coin that turns out to be gone. When several
+ * investors buy or collect at the same moment, Blockfrost can still list a coin someone else has just
+ * taken; checking the transaction names that coin, so leave it out and pick another.
+ * `build` must ignore every coin that `usable` turns down.
+ */
+export async function buildSkippingSpent(
+  build: (usable: (u: UTxO) => boolean) => Promise<string>
+): Promise<string> {
+  const gone = new Set<string>();
+  for (;;) {
+    try {
+      return await build((u) => !gone.has(`${u.input.txHash}#${u.input.outputIndex}`));
+    } catch (e) {
+      const text = e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e);
+      const named = [...text.matchAll(/missing from UTxO set\): ([0-9a-f]{64}#\d+)/g)].map((m) => m[1]);
+      const before = gone.size;
+      named.forEach((ref) => gone.add(ref));
+      if (gone.size === before || gone.size > 20) throw e; // some other problem
+    }
+  }
+}
+
 export function nonCollateralUtxos(utxos: UTxO[], col: UTxO): UTxO[] {
   const filtered = utxos.filter(
     (u) =>

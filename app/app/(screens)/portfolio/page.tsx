@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useWallet } from "@meshsdk/react";
-import { CheckCircle2, Loader2, Wallet } from "lucide-react";
+import { CheckCircle2, Loader2, Tag, Wallet } from "lucide-react";
 import { listInvoices, recordEvent } from "@/lib/api";
 import { redeemLots } from "@/lib/redeem";
 import { INVOICE_POLICY, isCardanoConfigured } from "@/lib/cardano";
-import { LOTS, isLotInvoice, lotFace, lotPrice, lotWord, lotsSold } from "@/lib/lots";
+import { LOTS, isLotInvoice, lotFace, lotWord, lotsSold, position } from "@/lib/lots";
 import type { InvoiceRecord } from "@/lib/types";
 import {
   InvoiceRow,
@@ -24,8 +25,14 @@ interface PortfolioItem {
   invoiceId: string;
   record?: InvoiceRecord;
   held: number; // lot tokens in the connected wallet right now
-  mine: number; // lots this wallet bought, kept or collected (everyone's when no wallet is connected)
+  // this wallet's position (everyone's together when no wallet is connected)
+  owned: number; // in the wallet or offered for sale
+  offered: number;
   collected: number;
+  sold: number;
+  perLot: number; // average price paid
+  invested: number;
+  profit: number;
 }
 
 export default function PortfolioPage() {
@@ -35,6 +42,7 @@ export default function PortfolioPage() {
 
   const [items, setItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [me, setMe] = useState<string | null>(null);
   const [collectingId, setCollectingId] = useState<string | null>(null);
 
   const loadPortfolio = useCallback(async () => {
@@ -62,23 +70,43 @@ export default function PortfolioPage() {
         if (!isLotInvoice(record)) {
           // sold whole, before lots existed: history only
           if (record.status === "CLOSED" && (!me || record.investorAddr === me)) {
-            nextItems.push({ invoiceId: id, record, held: 0, mine: LOTS, collected: LOTS });
+            nextItems.push({
+              invoiceId: id,
+              record,
+              held: 0,
+              owned: 0,
+              offered: 0,
+              collected: LOTS,
+              sold: 0,
+              perLot: 0,
+              invested: 0,
+              profit: record.faceValue - record.price,
+            });
           }
           continue;
         }
-        const count = (list: { lots: number; addr: string }[] = []) =>
-          list.filter((e) => !me || e.addr === me).reduce((t, e) => t + e.lots, 0);
-        const collected = count(record.collections);
-        // right after buying, the wallet can take a minute to show the new tokens
-        const mine = Math.max(count(record.purchases), inWallet + collected);
-        if (mine > 0) nextItems.push({ invoiceId: id, record, held: inWallet, mine, collected });
+        const p = position(record, me);
+        if (p.owned + p.collected + p.sold + inWallet > 0) {
+          nextItems.push({ invoiceId: id, record, held: inWallet, ...p });
+        }
       }
       // tokens in the wallet that this app has no record of
       for (const [invoiceId, n] of held) {
-        nextItems.push({ invoiceId, held: n, mine: n, collected: 0 });
+        nextItems.push({
+          invoiceId,
+          held: n,
+          owned: n,
+          offered: 0,
+          collected: 0,
+          sold: 0,
+          perLot: 0,
+          invested: 0,
+          profit: 0,
+        });
       }
 
       setItems(nextItems);
+      setMe(me);
     } catch (err) {
       showToast({
         type: "error",
@@ -157,21 +185,21 @@ export default function PortfolioPage() {
         items={[
           {
             label: "Invested, still open",
-            value: money(total((r, i) => lotPrice(r) * (i.mine - i.collected))),
+            value: money(total((_, i) => i.invested)),
             unit: "tLKR",
           },
           {
             label: "Ready to collect",
             value: money(
               total((r, i) =>
-                r.status === "REPAID" ? lotFace(r) * (connected ? i.held : i.mine - i.collected) : 0
+                r.status === "REPAID" ? lotFace(r) * (connected ? i.held : i.owned) : 0
               )
             ),
             unit: "tLKR",
           },
           {
-            label: "Profit collected",
-            value: money(total((r, i) => (lotFace(r) - lotPrice(r)) * i.collected)),
+            label: "Profit so far",
+            value: money(total((_, i) => i.profit)),
             unit: "tLKR",
             tone: "good",
           },
@@ -208,13 +236,21 @@ export default function PortfolioPage() {
                 <>
                   {rec
                     ? isLotInvoice(rec)
-                      ? `${item.mine} of ${lotWord(LOTS)} · Grade ${rec.grade} · ${money(lotPrice(rec))} tLKR each`
+                      ? [
+                          `${item.owned + item.collected} of ${lotWord(LOTS)}`,
+                          `Grade ${rec.grade}`,
+                          item.perLot > 0 && `${money(item.perLot)} tLKR each`,
+                          item.offered > 0 && `${item.offered} offered for sale`,
+                          item.sold > 0 && `${item.sold} resold`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
                       : `Whole invoice · Grade ${rec.grade} · paid ${money(rec.price)} tLKR`
                     : `${lotWord(item.held)}, not in this app's records`}
                   {rec && item.held > 0 && ` · ${item.held} in your Lace wallet`}
                 </>
               }
-              amount={rec ? lotFace(rec) * item.mine : null}
+              amount={rec ? lotFace(rec) * (item.owned + item.collected) : null}
               amountNote={rec ? `Due ${rec.dueDate}` : undefined}
               status={status}
               links={
@@ -225,19 +261,27 @@ export default function PortfolioPage() {
                       <span>{lotsSold(rec)} of {lotWord(LOTS)} sold so far</span>
                     )}
                     <TxLink tx={rec.buyTx} label="Buy Tx" />
-                    {rec.purchases?.map((p) => (
+                    {rec.purchases?.filter((p) => !me || p.addr === me).map((p) => (
                       <TxLink key={p.tx} tx={p.tx} label={`Bought ${p.lots}`} />
                     ))}
                     <TxLink tx={rec.repayTx} label="Repay Tx" />
                     <TxLink tx={rec.redeemTx} label="Collect Tx" />
-                    {rec.collections?.map((c) => (
+                    {rec.collections?.filter((c) => !me || c.addr === me).map((c) => (
                       <TxLink key={c.tx} tx={c.tx} label={`Collected ${c.lots}`} />
                     ))}
                   </>
                 )
               }
               action={
-                canCollect ? (
+                rec && connected && status === "REPAID" && item.offered > 0 ? (
+                  <Link href={`/trade?invoice=${rec.localId}`} className={btn.plain}>
+                    Take back {lotWord(item.offered)} first
+                  </Link>
+                ) : rec && item.held > 0 && (status === "LISTED" || status === "FUNDED") ? (
+                  <Link href={`/trade?invoice=${rec.localId}`} className={btn.plain}>
+                    <Tag className="h-4 w-4" /> Sell before the due date
+                  </Link>
+                ) : canCollect ? (
                   <button
                     type="button"
                     disabled={isCollecting}
@@ -255,8 +299,10 @@ export default function PortfolioPage() {
                   </button>
                 ) : (
                   <span className="text-sm text-slate-500">
-                    {item.mine > 0 && item.collected === item.mine
-                      ? "Collected, tokens burned"
+                    {item.owned === 0
+                      ? item.collected > 0
+                        ? "Collected, tokens burned"
+                        : "All your lots are resold"
                       : status === "REPAID"
                       ? "Repaid, ready for the lot holder to collect"
                       : "Waiting for the buyer to repay"}

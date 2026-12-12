@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowLeftRight,
   BadgeCheck,
   Briefcase,
   FileText,
@@ -16,6 +17,7 @@ const ROLES = [
   { href: "/supplier", label: "Supplier", hint: "Upload invoices", icon: FileText },
   { href: "/buyer", label: "Buyer", hint: "Confirm and repay", icon: BadgeCheck },
   { href: "/market", label: "Market", hint: "Fund invoices", icon: Store },
+  { href: "/trade", label: "Trade", hint: "Buy and sell lots", icon: ArrowLeftRight },
   { href: "/portfolio", label: "Portfolio", hint: "Collect payouts", icon: Briefcase },
 ];
 
@@ -47,7 +49,7 @@ export function Sidebar() {
       </div>
       <nav
         aria-label="Role switcher"
-        className="grid grid-cols-4 gap-1 px-3 pb-3 lg:flex lg:flex-col lg:pb-0"
+        className="grid grid-cols-5 gap-1 px-3 pb-3 lg:flex lg:flex-col lg:pb-0"
       >
         {ROLES.map(({ href, label, hint, icon: Icon }) => {
           const active = pathname === href;
@@ -64,7 +66,7 @@ export function Sidebar() {
             >
               <Icon className="hidden h-[18px] w-[18px] shrink-0 sm:block" />
               <span>
-                <span className="block text-[15px] font-semibold leading-tight">
+                <span className="block text-[13px] font-semibold leading-tight sm:text-[15px]">
                   {label}
                 </span>
                 <span

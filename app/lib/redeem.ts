@@ -8,6 +8,7 @@ import {
   INVOICE_POLICY,
   TLKR,
   assertCardanoConfigured,
+  buildSkippingSpent,
   fixScriptDataHash,
   nonCollateralUtxos,
   pickCollateral,
@@ -40,35 +41,41 @@ export async function redeemLots(
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const payments = (await findRepayments(invoiceId, lotFace)).slice(0, lots);
-  if (payments.length < lots) {
-    throw new Error(
-      "The repayment isn't confirmed on Cardano yet (a block takes about 20 seconds). Try Collect again in a minute."
-    );
-  }
-
+  const repaid = await findRepayments(invoiceId, lotFace);
   const me = await wallet.getChangeAddress();
   const col = await pickCollateral(wallet);
+  const coins = nonCollateralUtxos(await freshUtxos(wallet), col);
 
-  const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
-  tx.setNetwork("preprod");
-  for (const coin of payments) {
-    tx.spendingPlutusScriptV3()
-      .txIn(coin.input.txHash, coin.input.outputIndex, coin.output.amount, coin.output.address)
-      .txInInlineDatumPresent()
-      .txInRedeemerValue(mConStr0([]))
-      .txInScript(repayCode);
-  }
-  await tx
-    .mintPlutusScriptV3()
-    .mint(String(-lots), INVOICE_POLICY, invoiceId) // burn my lot tokens
-    .mintingScript(nftCode)
-    .mintRedeemerValue(mConStr1([])) // BurnInvoice
-    .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
-    .changeAddress(me) // the repaid tLKR lands here
-    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
-    .complete();
+  const txHex = await buildSkippingSpent(async (usable) => {
+    // coins another investor has just collected are skipped: there is one for every lot
+    const payments = repaid.filter(usable).slice(0, lots);
+    if (payments.length < lots) {
+      throw new Error(
+        "The repayment isn't confirmed on Cardano yet (a block takes about 20 seconds). Try Collect again in a minute."
+      );
+    }
 
-  const signedTx = await wallet.signTx(await fixScriptDataHash(tx.txHex), true);
+    const tx = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
+    tx.setNetwork("preprod");
+    for (const coin of payments) {
+      tx.spendingPlutusScriptV3()
+        .txIn(coin.input.txHash, coin.input.outputIndex, coin.output.amount, coin.output.address)
+        .txInInlineDatumPresent()
+        .txInRedeemerValue(mConStr0([]))
+        .txInScript(repayCode);
+    }
+    await tx
+      .mintPlutusScriptV3()
+      .mint(String(-lots), INVOICE_POLICY, invoiceId) // burn my lot tokens
+      .mintingScript(nftCode)
+      .mintRedeemerValue(mConStr1([])) // BurnInvoice
+      .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
+      .changeAddress(me) // the repaid tLKR lands here
+      .selectUtxosFrom(coins.filter(usable))
+      .complete();
+    return tx.txHex;
+  });
+
+  const signedTx = await wallet.signTx(await fixScriptDataHash(txHex), true);
   return wallet.submitTx(signedTx);
 }

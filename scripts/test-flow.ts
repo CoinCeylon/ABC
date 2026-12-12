@@ -1,14 +1,15 @@
 // scripts/test-flow.ts : full open-market flow on Cardano Preprod, using the app's own functions.
-// Two investors fund one invoice, the supplier keeps the unsold lots, the buyer repays, all collect.
-// Also tries to take two lots while paying for one, which the contract must refuse.
+// Two investors fund one invoice and trade a lot, the supplier keeps the unsold lots, the buyer repays,
+// all collect.
+// Also tries to take two lots while paying for one, and to withdraw someone else's offer: both must fail.
 // Run from the repo root: app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-flow.ts
 import crypto from "node:crypto";
-import { MeshWallet, MeshTxBuilder, mConStr0, type IWallet } from "../app/node_modules/@meshsdk/core";
+import { MeshWallet, MeshTxBuilder, deserializeAddress, mConStr0, mConStr1, type IWallet } from "../app/node_modules/@meshsdk/core";
 import {
   provider, INVOICE_POLICY, MARKET_ADDR, PLATFORM_ADDR, TLKR, marketCode,
   explorerTxUrl, freshUtxos, nonCollateralUtxos, pickCollateral,
 } from "../app/lib/cardano";
-import { buyLots, closeSale, findLots } from "../app/lib/buy";
+import { buyLots, findLots, offerLots, takeBackLots } from "../app/lib/buy";
 import { LOTS } from "../app/lib/lots";
 import { mintAndList } from "../app/lib/mintAndList";
 import { split } from "../app/lib/pricing";
@@ -17,6 +18,7 @@ import { repay } from "../app/lib/repay";
 
 const PRICE = 97_000; // one lot
 const FACE = 100_000;
+const RESALE = 98_000;
 
 const words = process.env.PLATFORM_MNEMONIC?.trim().split(/\s+/);
 if (!words) throw new Error("PLATFORM_MNEMONIC missing in app/.env.local");
@@ -25,12 +27,12 @@ if (!words) throw new Error("PLATFORM_MNEMONIC missing in app/.env.local");
 const account = (accountIndex: number) =>
   new MeshWallet({ networkId: 0, accountIndex, fetcher: provider, submitter: provider, key: { type: "mnemonic", words } });
 
-async function done(step: string, txHash: string) {
+async function done(step: string, txHash: string, settle = 8000) {
   console.log(`${step}: ${explorerTxUrl(txHash)}`);
   for (let i = 0; i < 60; i++) {
     const seen = await provider.fetchUTxOs(txHash).catch(() => []);
     if (seen.length > 0) {
-      await new Promise((r) => setTimeout(r, 8000)); // let Blockfrost's address index catch up
+      await new Promise((r) => setTimeout(r, settle)); // let Blockfrost's address index catch up
       return;
     }
     await new Promise((r) => setTimeout(r, 5000));
@@ -127,16 +129,42 @@ async function main() {
   await expectEqual("Ben's lots", async () => await lotsOf(addr.ben), 5);
   await expectEqual("supplier received", async () => (await balance(addr.supplier, TLKR)) - start.supplier, 8 * one.toSupplier);
 
-  await done("4) supplier closes the sale", await closeSale(w.supplier, id, 2));
+  await done("4) Ann offers 2 lots to other investors", await offerLots(w.ann, id, 2, RESALE));
+  await expectEqual("Ann's lots in her wallet", async () => await lotsOf(addr.ann), 1);
+
+  // Attack: Ben tries to withdraw Ann's offer to himself
+  const [annsLot] = await findLots(id, addr.ann, RESALE);
+  const benCol = await pickCollateral(people.ben);
+  const steal = new MeshTxBuilder({ fetcher: provider, evaluator: provider });
+  const theft = await steal
+    .setNetwork("preprod")
+    .spendingPlutusScriptV3()
+    .txIn(annsLot.input.txHash, annsLot.input.outputIndex, annsLot.output.amount, annsLot.output.address)
+    .txInInlineDatumPresent().txInRedeemerValue(mConStr1([])).txInScript(marketCode)
+    .requiredSignerHash(deserializeAddress(addr.ben).pubKeyHash)
+    .txInCollateral(benCol.input.txHash, benCol.input.outputIndex, benCol.output.amount, benCol.output.address)
+    .changeAddress(addr.ben)
+    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(people.ben), benCol))
+    .complete()
+    .then(() => "accepted", (e: unknown) => (e instanceof Error ? e.message : typeof e === "string" ? e : JSON.stringify(e)));
+  if (!theft.includes("ScriptFailures")) throw new Error(`Withdrawing someone else's offer: ${theft.slice(0, 300)}`);
+  console.log("   ok  withdrawing someone else's offer: refused by the contract");
+
+  await done("5) Ben buys 1 of them from Ann", await buyLots(w.ben, id, 1, RESALE, addr.ann));
+  await expectEqual("Ann after the resale", async () => (await balance(addr.ann, TLKR)) - start.ann, split(RESALE).toSupplier - 3 * PRICE);
+  await done("6) Ann withdraws the other", await takeBackLots(w.ann, id, RESALE, 1));
+  await expectEqual("Ann's lots", async () => await lotsOf(addr.ann), 2);
+
+  await done("7) supplier closes the sale", await takeBackLots(w.supplier, id, PRICE, 2));
   await expectEqual("supplier's kept lots", async () => await lotsOf(addr.supplier), 2);
   await expectEqual("lots on the market", async () => await lotsOf(MARKET_ADDR), 0);
 
-  await done("5) buyer repays", await repay(platform as unknown as IWallet, id, FACE * LOTS));
-  await done("6) Ann collects", await redeemLots(w.ann, id, 3, FACE));
-  await done("7) Ben collects", await redeemLots(w.ben, id, 5, FACE));
-  await done("8) supplier collects", await redeemLots(w.supplier, id, 2, FACE));
-  await expectEqual("Ann's profit", async () => (await balance(addr.ann, TLKR)) - start.ann, 3 * (FACE - PRICE));
-  await expectEqual("Ben's profit", async () => (await balance(addr.ben, TLKR)) - start.ben, 5 * (FACE - PRICE));
+  await done("8) buyer repays", await repay(platform as unknown as IWallet, id, FACE * LOTS));
+  await done("9) Ann collects", await redeemLots(w.ann, id, 2, FACE), 0); // no pause: Ben may still see Ann's coins listed
+  await done("10) Ben collects", await redeemLots(w.ben, id, 6, FACE), 0);
+  await done("11) supplier collects", await redeemLots(w.supplier, id, 2, FACE));
+  await expectEqual("Ann's profit", async () => (await balance(addr.ann, TLKR)) - start.ann, 2 * FACE + split(RESALE).toSupplier - 3 * PRICE);
+  await expectEqual("Ben's profit", async () => (await balance(addr.ben, TLKR)) - start.ben, 6 * FACE - 5 * PRICE - RESALE);
   await expectEqual("supplier total", async () => (await balance(addr.supplier, TLKR)) - start.supplier, 8 * one.toSupplier + 2 * FACE);
   for (const a of Object.values(addr)) await expectEqual("lot tokens left", () => lotsOf(a), 0);
   console.log("\nOpen market flow passed on Preprod.");

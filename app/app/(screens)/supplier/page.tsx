@@ -10,11 +10,12 @@ import {
   recordEvent,
   type CompaniesResponse,
 } from "@/lib/api";
-import { closeSale } from "@/lib/buy";
+import { takeBackLots } from "@/lib/buy";
 import {
   LOTS,
   cashReceived,
   isLotInvoice,
+  lotPrice,
   lotWord,
   lotsSold,
   splitLots,
@@ -247,7 +248,7 @@ export default function SupplierPage() {
     setBusyId(inv.localId);
     try {
       const kept = LOTS - lotsSold(inv);
-      const txHash = await closeSale(wallet, inv.id, kept);
+      const txHash = await takeBackLots(wallet, inv.id, lotPrice(inv), kept);
       await recordEvent(inv.localId, { event: "SALE_CLOSED", tx: txHash });
       triggerBalanceRefresh();
       showToast({

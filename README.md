@@ -13,13 +13,14 @@ Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-con
 2. Buyer confirms it with a zero-knowledge proof on Midnight; only an invoice fingerprint and an amount band become public.
 3. The platform mints 10 lot tokens on Cardano (each worth 10% of the invoice) and lists them in the market contract.
 4. Investors buy as many lots as they like; the supplier is paid in the same transaction (1% platform fee). The supplier can close the sale early and keep the unsold lots.
-5. On the due date the buyer repays into the repay contract; each investor burns their lot tokens and collects their share.
+5. Investors can resell lots to each other at their own price before the due date, so their money isn't locked in.
+6. On the due date the buyer repays into the repay contract; each investor burns their lot tokens and collects their share.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI["Next.js App (Supplier · Buyer · Market · Portfolio)\nMesh SDK + Lace Wallet (Preprod)"]
+  UI["Next.js App (Supplier · Buyer · Market · Trade · Portfolio)\nMesh SDK + Lace Wallet (Preprod)"]
   API["Next.js API Routes (Bridge)\n/api/invoices · /confirm · /market"]
   MS["midnight-service (Express :4000)\nconfirmInvoice · addBuyer · status"]
   PS["Midnight Proof Server\nDocker :6300"]
@@ -27,7 +28,7 @@ flowchart LR
   CD["Cardano Preprod Testnet\nAiken Plutus V3: invoice_nft · market · repay + tLKR"]
 
   UI -->|"Upload / Market / Patch"| API
-  UI -->|"Buy lots / Repay / Collect / Close sale"| CD
+  UI -->|"Buy / Resell / Repay / Collect / Close sale"| CD
   API -->|"HTTP :4000"| MS
   MS -->|"ZK Proofs"| PS
   MS -->|"Public state & proofs"| MN
@@ -59,7 +60,7 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 ## Why Cardano and Midnight
 - **Midnight makes the data private.** The buyer confirms an invoice with a zero-knowledge proof showing that it is an approved buyer, the invoice is addressed to it, the amount falls within a range and the due date is within 120 days. The proof reveals no names, prices or exact amount. Only an invoice fingerprint and an amount band become public.
 - **Midnight makes double financing impossible.** Every confirmed invoice's fingerprint enters a public registry, and a second attempt to register the same invoice is rejected. Anyone can check against the registry without learning what's in it.
-- **Cardano makes the claim liquid and the payout automatic.** Each lot is a real on-chain asset that can be held or transferred. The repay contract releases one tenth of the buyer's payment for each lot token burned, so there is no collection agent and no manual reconciliation.
+- **Cardano makes the claim liquid and the payout automatic.** Each lot is a real on-chain asset that can be held, or sold to another investor on the Trade screen. The repay contract releases one tenth of the buyer's payment for each lot token burned, so there is no collection agent and no manual reconciliation.
 - **Neither chain is enough alone.** A public chain alone exposes commercial data. A private database alone means trusting one company with both the money and the records.
 
 ## Business model
@@ -83,8 +84,8 @@ We turn a **buyer-confirmed invoice into a tradable token**, a tokenised short-t
 | **The Midnight–Cardano link** | Today the platform reads the Midnight result and then authorises the Cardano token. When a native bridge is available, this step becomes trustless. |
 
 ## Roadmap
-- **Hackathon MVP:** private buyer confirmation, the double-financing registry, an open market where several investors fund one invoice in lots, and automatic repayment.
-- **Next:** collateral escrow for smaller buyers, a resale screen for lots, buyers generating proofs in their own wallets, and the reserve fund.
+- **Hackathon MVP:** private buyer confirmation, the double-financing registry, an open market where several investors fund one invoice in lots, resale between investors, and automatic repayment.
+- **Next:** collateral escrow for smaller buyers, a lower fee on resales, buy orders, buyers generating proofs in their own wallets, and the reserve fund.
 - **Pilot:** one anchor buyer, its suppliers, and a licensed finance partner, with real LKR settlement.
 
 ## Sources
@@ -154,7 +155,7 @@ cd app
 npm install
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) and switch between **Supplier**, **Buyer**, **Market**, and **Portfolio** using the top navigation bar.
+Open [http://localhost:3000](http://localhost:3000) and switch between **Supplier**, **Buyer**, **Market**, **Trade**, and **Portfolio** using the top navigation bar.
 
 ## Demo video
 _Link to be added._

@@ -1,7 +1,7 @@
 // GET   /api/invoices/:localId   -> InvoiceRecord
 // PATCH /api/invoices/:localId   InvoiceEvent (see lib/lots.ts) -> InvoiceRecord
 //   Called by the screens after a wallet transaction succeeds:
-//   BOUGHT (some lots), SALE_CLOSED (supplier keeps the rest), REPAID, COLLECTED (some lots).
+//   BOUGHT, SALE_CLOSED, OFFERED, OFFER_WITHDRAWN, RESOLD, REPAID, COLLECTED.
 import { NextResponse } from "next/server";
 import { applyEvent, type InvoiceEvent } from "../../../../lib/lots";
 import { getInvoice, updateInvoice } from "../../../../lib/store";

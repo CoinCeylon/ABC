@@ -1,11 +1,11 @@
 // scripts/test-lots.ts : offline checks of the lot rules (no network, no wallet)
 // Run from the repo root: app/node_modules/.bin/tsx scripts/test-lots.ts
-import { applyEvent, cashReceived, lotsSold, LOTS, splitLots, type InvoiceEvent } from "../app/lib/lots";
+import { applyEvent, cashReceived, fairLot, lotsSold, LOTS, position, splitLots, type InvoiceEvent } from "../app/lib/lots";
 import type { InvoiceRecord } from "../app/lib/types";
 
 let failed = 0;
 const check = (name: string, ok: boolean) => { console.log(`${ok ? "  ok  " : "  FAIL"} ${name}`); if (!ok) failed++; };
-const base = { status: "LISTED", lots: LOTS, price: 970_410, faceValue: 1_000_000 } as InvoiceRecord;
+const base = { status: "LISTED", lots: LOTS, price: 970_410, faceValue: 1_000_000, grade: "A", dueDate: "2027-03-12", supplierAddr: "sup" } as InvoiceRecord;
 const run = (start: InvoiceRecord, ...events: InvoiceEvent[]) => events.reduce((i, e) => ({ ...i, ...applyEvent(i, e) }), start);
 const refuses = (inv: InvoiceRecord, e: unknown) => { try { applyEvent(inv, e as InvoiceEvent); return false; } catch { return true; } };
 const buy = (tx: string, lots: number): InvoiceEvent => ({ event: "BOUGHT", tx, lots, addr: "a" });
@@ -32,6 +32,31 @@ check("all collected: closed", run(some, collect("c2", 4)).status === "CLOSED");
 check("an invoice from before lots is refused", refuses({ ...base, lots: undefined }, buy("t", 1)));
 const one = splitLots(970_410, 1);
 check("fee and supplier share add up to the lot price", one.toPlatform === 970 && one.toSupplier === 96_071);
+
+// Trading between investors: ann holds 3, ben 5, the supplier keeps 2
+const offer = (tx: string, lots: number, price: number, addr = "ann"): InvoiceEvent => ({ event: "OFFERED", tx, lots, price, addr });
+const resale = (tx: string, lots: number, price: number, from: string, addr: string): InvoiceEvent => ({ event: "RESOLD", tx, lots, price, from, addr });
+const held = run(base,
+  { event: "BOUGHT", tx: "b1", lots: 3, addr: "ann" }, { event: "BOUGHT", tx: "b2", lots: 5, addr: "ben" }, { event: "SALE_CLOSED", tx: "b3" });
+check("offering more lots than you own is refused", refuses(held, offer("o", 4, 98_000)));
+check("offering lots you never had is refused", refuses(held, offer("o", 1, 98_000, "eve")));
+check("a price above the payout, zero or part-rupee is refused", [100_001, 0, 98_000.5].every((p) => refuses(held, offer("o", 1, p))));
+check("the supplier can't resell at the first sale price", refuses(held, offer("o", 1, 97_041, "sup")) && !refuses(held, offer("o", 1, 98_000, "sup")));
+const open = run(held, offer("o1", 2, 98_000));
+check("lots already offered can't be offered twice", refuses(open, offer("o2", 2, 99_000)) && !refuses(open, offer("o2", 1, 99_000)));
+check("buying at another price or from another seller is refused", refuses(open, resale("r", 1, 97_000, "ann", "ben")) && refuses(open, resale("r", 1, 98_000, "ben", "cat")));
+check("buying more than is offered is refused", refuses(open, resale("r", 3, 98_000, "ann", "ben")));
+const resold = run(open, resale("r1", 1, 98_000, "ann", "ben"));
+check("a resale moves the lot", position(resold, "ann").owned === 2 && position(resold, "ben").owned === 6 && resold.offers?.[0].lots === 1);
+check("seller's profit is after the 1% fee", position(resold, "ann").profit === 98_000 - 980 - 97_041);
+const back = run(resold, { event: "OFFER_WITHDRAWN", tx: "w1", price: 98_000, addr: "ann" });
+check("a withdrawn offer is gone and the lots stay mine", back.offers?.length === 0 && position(back, "ann").owned === 2);
+const paid = run(resold, { event: "REPAID", tx: "p1" });
+check("no new offers or resales after repayment, only taking back", refuses(paid, offer("o3", 1, 99_000)) && refuses(paid, resale("r2", 1, 98_000, "ann", "ben")) && !refuses(paid, { event: "OFFER_WITHDRAWN", tx: "w", price: 98_000, addr: "ann" }));
+const end = run(paid, { event: "COLLECTED", tx: "c1", lots: 2, addr: "ann" }, { event: "COLLECTED", tx: "c2", lots: 6, addr: "ben" }, { event: "COLLECTED", tx: "c3", lots: 2, addr: "sup" });
+check("ben's profit counts both prices he paid", position(end, "ben").profit === 600_000 - 5 * 97_041 - 98_000);
+check("everything collected: closed, nobody owns a lot", end.status === "CLOSED" && position(end, null).owned === 0);
+check("fair value starts at the sale price and ends at the payout", fairLot(base, new Date("2026-12-12")) === 97_041 && fairLot(base, new Date("2027-03-12")) === 100_000 && fairLot(base, new Date("2027-05-01")) === 100_000);
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nAll lot checks passed");
 process.exitCode = failed ? 1 : 0;

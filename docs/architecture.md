@@ -45,10 +45,10 @@ flowchart LR
 
 | Part | Where | What it does |
 |---|---|---|
-| Next.js screens | `app/` | Supplier upload, buyer confirm, investor market, repay and collect |
+| Next.js screens | `app/` | Supplier upload, buyer confirm, investor market, trading between investors, repay and collect |
 | API routes | `app/app/api/` | Validates input, keeps the off-chain record, runs the Midnight-then-Cardano bridge |
 | Invoice store | `app/lib/store.ts` | JSON file with the full invoice record; PDFs stay on disk |
-| Lot rules | `app/lib/lots.ts` | Lot prices, and which step may follow which |
+| Lot rules | `app/lib/lots.ts` | Lot prices, fair value, each investor's position, and which step may follow which |
 | midnight-service | `midnight-service/` | Holds the platform's Midnight wallet, builds zero-knowledge proofs, submits transactions, reads the public registry |
 | Proof server | Docker `midnightntwrk/proof-server:9.0.2` | Generates the proofs locally, so private inputs never leave the machine |
 | InvoiceRegistry | `contracts/midnight/invoice.compact` | Approved-buyer list, used-invoice registry, amount bands |
@@ -74,7 +74,10 @@ stateDiagram-v2
 - **Minting.** The platform mints exactly 10 tokens with the same name (the Midnight id). Each is listed as its own coin, so two investors can buy at the same moment without competing for one coin.
 - **Buying.** An investor takes any number of lots in one transaction. The market contract adds up what *all* the lots in the transaction cost and checks that the supplier and the platform received it.
 - **Closing the sale.** The supplier can take the unsold lots back at any time. They then collect on those lots like any other holder.
+- **Trading.** An investor can put lots into the same market contract at their own price, and another investor buys them the same way. The contract pays whoever listed the lot, and only they can take it back. The 1% fee applies to resales too.
 - **Repaying.** The buyer pays the full face value in one transaction, as 10 equal coins. The holder of each lot collects on their own, without waiting for the others.
+
+**Fair value.** The Trade screen shows what a lot is worth today: `payout × (1 − grade's yearly rate × days left / 365)`. It rises in a straight line to the full payout on the due date. It is a guide; sellers set their own price, up to the payout.
 
 Plutus runs the contract once per coin, and every run sees the same outputs, so a contract that only checks its own coin can be cheated: one payment could cover several lots ("double satisfaction"). Both contracts count every coin they hold in the transaction instead:
 
@@ -82,6 +85,7 @@ Plutus runs the contract once per coin, and every run sees the same outputs, so 
 |---|---|
 | Take two lots, pay for one | `market` requires the sum for all lots taken |
 | Add a fake lot with a negative price to lower the sum | `market` requires every price to be above 0 |
+| Withdraw a lot someone else is selling | `market` requires the signature of whoever listed it |
 | Burn one lot token, take two repayment coins | `repay` requires one burned token per coin |
 | Mint extra lots | `invoice_nft` requires exactly 10 tokens of one name and the platform's signature |
 
@@ -137,6 +141,8 @@ The investor market (`GET /api/market`) strips names, invoice numbers, descripti
 - **The bridge is the platform.** Cardano can't read Midnight state yet, so the platform reads the Midnight registry and then mints. The registry is public, so anyone can check that every minted token name is a registered Midnight id. When a trustless bridge exists, this step can move on-chain.
 - **One transaction at a time.** midnight-service queues Midnight transactions (`serial` in `src/util.ts`) so they don't compete for the same wallet coins.
 
+- **Trade records come from the app.** The chain decides who owns which lot. The list of offers and past trades is the app's own record of its transactions, so an offer made outside the app isn't shown.
+- **Offers end at repayment.** After the buyer repays, a seller takes unsold lots back and collects on them.
 - **Closing the sale is the supplier's job.** The buyer can repay once every lot is sold or the supplier has closed the sale.
 
 ## Networks and versions
