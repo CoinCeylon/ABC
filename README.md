@@ -1,6 +1,10 @@
-# ABC — Private Invoice Financing for SMEs
+# ABC: Anchor-Backed Credit
+
+**Private invoice financing for SMEs**
 
 > **Team 404 · University of Moratuwa** · UniHack 2026 · Cardano + Midnight · Blockchain for Real-World Adoption
+
+**The name:** in supply chain finance, the big, trusted buyer is the *anchor*. Suppliers get cash early on the strength of an invoice their anchor has confirmed. The invoice is sold, not borrowed against, so the supplier takes on no loan.
 
 Small suppliers wait 60–120 days to be paid by big buyers. We turn a buyer-confirmed invoice into a token on **Cardano** that investors can buy at a discount, so the supplier gets cash today and the investor is repaid automatically on the due date. **Midnight** proves the invoice is genuine, addressed to an approved buyer and **never financed before**, without revealing the buyer, the exact amount or what was sold.
 

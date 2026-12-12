@@ -1,6 +1,6 @@
 # Architecture
 
-Private invoice financing runs on two chains with one job each:
+ABC (Anchor-Backed Credit) is private invoice financing on two chains, each with one job:
 
 - **Midnight** answers "is this invoice real, confirmed by an approved buyer, and never financed before?" without revealing the invoice.
 - **Cardano** holds the invoice as a token that an investor can buy, and pays out automatically when the buyer repays.

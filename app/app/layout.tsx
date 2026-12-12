@@ -5,7 +5,7 @@ import { Providers } from "@/components/Providers";
 import { Sidebar, TopBar } from "@/components/Navbar";
 
 export const metadata: Metadata = {
-  title: "ABC — Private Invoice Financing for SMEs",
+  title: "ABC: Anchor-Backed Credit",
   description:
     "SME invoice factoring backed by zero-knowledge proofs on Midnight and tradable IOUs on Cardano.",
 };

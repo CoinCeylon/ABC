@@ -30,7 +30,7 @@ function Logo() {
           ABC
         </span>
         <span className="mt-1 block text-[13px] leading-none text-slate-300">
-          Private invoice financing
+          Anchor-Backed Credit
         </span>
       </span>
     </Link>
