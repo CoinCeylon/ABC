@@ -95,81 +95,15 @@ ABC converts a **buyer-confirmed receivable into a privacy-preserving, tradable 
 
 ### Component & Trust-Boundary Diagram
 
-```mermaid
-flowchart LR
-  subgraph Users["Users (Browser + Lace Wallet)"]
-    S[Supplier SME]
-    B[Anchor Buyer]
-    I[Investor]
-  end
-
-  subgraph App["Next.js App & Bridge (app/)"]
-    UI["Dashboard Screens\nSupplier · Buyer · Market · Portfolio"]
-    API["Next.js API Routes\n/api/invoices · /confirm · /market · /health"]
-    ST[("Off-chain Store\ndata/invoices.json + uploads/")]
-  end
-
-  subgraph MidnightStack["Midnight Stack (midnight-service/)"]
-    MS["midnight-service\nExpress API :4000"]
-    PS["Midnight Proof Server\nDocker :6300"]
-    MC["Midnight Preview\nInvoiceRegistry (Compact)"]
-  end
-
-  subgraph CardanoStack["Cardano Preprod (contracts/cardano/)"]
-    NFT["invoice_nft\nMinting Policy"]
-    MK["market\nSpending Validator"]
-    RP["repay\nSpending Validator"]
-  end
-
-  S & B & I --> UI --> API
-  API --> ST
-  API -->|"1. Confirm / Status"| MS
-  MS -->|"ZK Proofs"| PS
-  MS -->|"Tx & Ledger Reads"| MC
-  API -->|"2. mintAndList (if confirmed)"| NFT --> MK
-  I -->|"Buy (99% / 1%)"| MK
-  B -->|"Repay Face Value"| RP
-  I -->|"Burn Token & Collect"| RP
-```
+![ABC Component and Trust-Boundary Architecture](docs/diagrams/architecture.png)
 
 ### End-to-End Flow (Sequence Diagram)
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor S as Supplier (SME)
-  actor B as Anchor Buyer
-  actor I as Investor
-  participant App as ABC App + API Bridge
-  participant MN as Midnight (Preview)
-  participant CD as Cardano (Preprod)
-
-  S->>App: Upload invoice + PDF (stays off-chain, DRAFT)
-  B->>App: Click "Confirm (ZK Proof)"
-  App->>MN: confirmInvoice() via midnight-service + Docker Proof Server
-  Note over MN: Proves approved buyer (Merkle), due <= 120d,<br/>and id not in usedInvoices.<br/>Publishes ONLY 32-byte id + amount band.
-  App->>MN: Read public ledger (/status/:id)
-  App->>CD: mintAndList(id, supplierAddr, price) -> LISTED
-  I->>CD: Fund via Lace (market.ak Buy)
-  CD-->>S: 99% of price in tLKR (same tx)
-  CD-->>App: 1% platform fee in tLKR (same tx)
-  CD-->>I: Invoice token transferred to Investor (FUNDED)
-  B->>CD: Repay 100% face value to repay.ak (REPAID)
-  I->>CD: Burn invoice token (-1) via repay.ak -> collect face value (CLOSED)
-```
+![ABC End-to-End 9-Step Financing Sequence](docs/diagrams/sequence.png)
 
 ### Enforced Invoice Lifecycle
 
-```mermaid
-stateDiagram-v2
-  [*] --> DRAFT: Supplier uploads invoice
-  DRAFT --> CONFIRMED: Buyer ZK proof accepted on Midnight
-  DRAFT --> REJECTED: Proof refused (e.g. "Invoice already registered")
-  CONFIRMED --> LISTED: Platform mints invoice NFT & locks in market
-  LISTED --> FUNDED: Investor buys; supplier & fee paid atomically
-  FUNDED --> REPAID: Buyer locks face value in repay contract
-  REPAID --> CLOSED: Token holder burns NFT and collects
-```
+![ABC Enforced Invoice Lifecycle State Machine](docs/diagrams/lifecycle.png)
 
 Transition rules are enforced both on-chain (by the validators) and off-chain by `canMove()` in [app/lib/store.ts](app/lib/store.ts). For full technical details, see [docs/architecture.md](docs/architecture.md).
 
