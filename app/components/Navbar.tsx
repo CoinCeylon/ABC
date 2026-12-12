@@ -6,9 +6,9 @@ import {
   BadgeCheck,
   Briefcase,
   FileText,
-  ShieldCheck,
   Store,
 } from "lucide-react";
+import { LogoMark } from "./LogoMark";
 import { NetworkStatus } from "./NetworkStatus";
 import { WalletBar } from "./WalletBar";
 
@@ -22,9 +22,7 @@ const ROLES = [
 function Logo() {
   return (
     <Link href="/supplier" className="flex items-center gap-3">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-teal text-white">
-        <ShieldCheck className="h-5 w-5" />
-      </span>
+      <LogoMark className="h-10 w-10 shrink-0" />
       <span>
         <span className="block text-lg font-bold leading-none tracking-tight text-white">
           ABC
