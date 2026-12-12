@@ -12,7 +12,7 @@ const config: Config = {
         brand: {
           navy: "#0F1E3D",
           blue: "#1D4ED8",
-          teal: "#0D9488",
+          teal: "#0F766E",
         },
       },
     },

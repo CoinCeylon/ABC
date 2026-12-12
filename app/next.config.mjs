@@ -2,6 +2,7 @@ import path from "node:path";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false, // the floating dev badge covers the sidebar's network status
   reactStrictMode: true,
   // Load the Cardano libraries with Node on the server instead of bundling them: bundled, their
   // top-level-await chunks break the dev server's chunk loader on the second page it compiles.

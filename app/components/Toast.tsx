@@ -65,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{t.title}</p>
                 {t.message && (
-                  <p className="mt-0.5 break-words text-xs opacity-85">
+                  <p className="mt-0.5 max-h-32 overflow-y-auto break-words text-[13px] opacity-90">
                     {t.message}
                   </p>
                 )}

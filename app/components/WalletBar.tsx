@@ -48,26 +48,27 @@ export function WalletBar() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {connected && (
-        <div className="flex items-center gap-2.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white">
-          <Coins className="h-3.5 w-3.5 text-teal-300" />
+        <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-700">
+          <Coins className="h-3.5 w-3.5 text-brand-teal" />
           <div className="flex items-center gap-2">
             <span>
-              <strong className="font-semibold text-teal-200">
+              <strong className="font-bold tabular-nums text-brand-navy">
                 {tlkrBalance}
               </strong>{" "}
               tLKR
             </span>
-            <span className="text-white/30">|</span>
-            <span className="text-slate-200">{adaBalance} tADA</span>
+            <span className="text-slate-300">|</span>
+            <span className="tabular-nums">{adaBalance} tADA</span>
           </div>
           <button
             type="button"
             onClick={() => void loadBalances()}
             title="Refresh wallet balances"
-            className="rounded p-0.5 text-slate-300 hover:bg-white/10 hover:text-white"
+            aria-label="Refresh wallet balances"
+            className="rounded p-1.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
           >
             <RefreshCw
-              className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
             />
           </button>
         </div>

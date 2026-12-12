@@ -2,11 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
-import { Lock, TrendingUp, Loader2 } from "lucide-react";
+import { Loader2, Lock, ShieldCheck, TrendingUp } from "lucide-react";
 import { listMarket, patchInvoice } from "@/lib/api";
 import { buy } from "@/lib/buy";
 import { split } from "@/lib/pricing";
 import type { MarketListing } from "@/lib/types";
+import { PageHeader, Stats, btn, money } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useWalletRefresh } from "@/components/Providers";
 
@@ -84,130 +85,127 @@ export default function MarketPage() {
     }
   }
 
+  const totalPrice = listings.reduce((total, l) => total + l.price, 0);
+  const bestReturn = Math.max(0, ...listings.map((l) => l.returnPa));
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Invoice Market (Investor)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Buy verified short-term receivables at a discount. Payout at
-            maturity is automatic on Cardano.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadMarket()}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Refresh Market
+      <PageHeader
+        title="Invoices you can fund"
+        text="Buy a confirmed invoice below its face value and collect the full amount when the buyer repays."
+      >
+        <button type="button" onClick={() => void loadMarket()} className={btn.plain}>
+          Refresh
         </button>
-      </div>
+      </PageHeader>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-purple-200 bg-purple-50/70 p-4 text-xs text-purple-950">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" />
-        <p>
-          <strong>Midnight Privacy Guarantee:</strong> Buyer and supplier names
-          are never exposed here or on-chain. You see only the verified status (
-          <em>Approved buyer</em>), credit grade, amount band, due date, and
-          discounted Cardano price.
-        </p>
-      </div>
+      <Stats
+        items={[
+          { label: "Listed now", value: String(listings.length) },
+          { label: "Total to fund", value: money(totalPrice), unit: "tLKR" },
+          {
+            label: "Best return",
+            value: listings.length ? `${(bestReturn * 100).toFixed(1)}%` : "0%",
+            unit: "a year",
+            tone: "good",
+          },
+        ]}
+      />
 
-      {loading ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+      <p className="flex items-start gap-3 rounded-xl bg-violet-100 px-5 py-4 text-sm text-violet-950">
+        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" />
+        <span>
+          <strong>Names stay private.</strong> Midnight proved that an approved
+          buyer confirmed each invoice, without showing who the buyer or
+          supplier is.
+        </span>
+      </p>
+
+      {loading && listings.length === 0 ? (
+        <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-10 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading listed invoice tokens…
-        </div>
+        </p>
       ) : listings.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          No invoice tokens are currently listed in the market contract.
-        </div>
+        <p className="rounded-xl border border-slate-200 bg-white px-5 py-12 text-center text-sm text-slate-500">
+          No invoices are listed right now. One appears here after a buyer
+          confirms it.
+        </p>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="space-y-4">
           {listings.map((item) => {
             const isFunding = fundingId === item.id;
             const { toSupplier, toPlatform } = split(item.price);
-            const returnPct = (item.returnPa * 100).toFixed(1);
             return (
-              <div
+              <article
                 key={item.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300"
+                className="grid overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[minmax(0,1fr)_17rem]"
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                      Approved buyer
-                    </span>
-                    <span className="rounded-full bg-brand-navy px-2.5 py-0.5 text-xs font-bold text-white">
+                <div className="p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span className="rounded-md bg-brand-navy px-2 py-0.5 font-bold text-white">
                       Grade {item.grade}
                     </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-brand-teal">
+                      <ShieldCheck className="h-4 w-4" /> Approved buyer
+                    </span>
+                    <span className="text-slate-500">{item.bandLabel}</span>
                   </div>
-
+                  <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-[13px] text-slate-500">You collect</dt>
+                      <dd className="text-lg font-bold tabular-nums text-brand-navy">
+                        {money(item.faceValue)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[13px] text-slate-500">Your profit</dt>
+                      <dd className="text-lg font-bold tabular-nums text-brand-teal">
+                        +{money(item.faceValue - item.price)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[13px] text-slate-500">
+                        Due in {item.dueDays} days
+                      </dt>
+                      <dd className="text-lg font-bold tabular-nums text-brand-navy">
+                        {item.dueDate}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-5 border-t border-slate-100 pt-4 text-[13px] text-slate-500">
+                    Split in one transaction: {money(toSupplier)} tLKR to the
+                    supplier, {money(toPlatform)} tLKR (1%) platform fee. Token{" "}
+                    <span className="font-mono text-xs" title={item.id}>
+                      {item.id.slice(0, 10)}…{item.id.slice(-6)}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex flex-col justify-between gap-5 border-t border-slate-200 bg-slate-50 p-5 sm:p-6 md:border-l md:border-t-0">
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                      {item.bandLabel} band
-                    </p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900">
-                      {item.price.toLocaleString()}{" "}
-                      <span className="text-sm font-medium text-slate-500">
+                    <p className="text-[13px] text-slate-500">You pay today</p>
+                    <p className="text-[28px] font-bold leading-tight tabular-nums tracking-tight text-brand-navy">
+                      {money(item.price)}
+                      <span className="ml-1 text-sm font-medium text-slate-500">
                         tLKR
                       </span>
                     </p>
-                    <p className="text-xs text-slate-500">
-                      Face value at maturity:{" "}
-                      <strong className="text-slate-700">
-                        {item.faceValue.toLocaleString()} tLKR
-                      </strong>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-brand-teal">
+                      <TrendingUp className="h-4 w-4" />
+                      {(item.returnPa * 100).toFixed(1)}% a year
                     </p>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
-                    <div>
-                      <span className="text-slate-500">Due date</span>
-                      <p className="font-semibold text-slate-900">
-                        {item.dueDate} ({item.dueDays}d)
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-slate-500">Return</span>
-                      <p className="flex items-center gap-1 font-semibold text-emerald-700">
-                        <TrendingUp className="h-3.5 w-3.5" />
-                        {returnPct}% p.a.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-[11px] text-slate-400">
-                    <span className="font-mono">
-                      Token: {item.id.slice(0, 10)}…{item.id.slice(-6)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-5 space-y-2 border-t border-slate-100 pt-4">
-                  <p className="text-[11px] text-slate-500">
-                    Atomic split: {toSupplier.toLocaleString()} tLKR to supplier
-                    · {toPlatform.toLocaleString()} tLKR (1%) platform fee
-                  </p>
                   <button
                     type="button"
                     disabled={isFunding}
                     onClick={() => void handleFund(item)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                    className={`${btn.primary} w-full`}
                   >
-                    {isFunding ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Signing in Lace…
-                      </>
-                    ) : (
-                      "Fund"
-                    )}
+                    {isFunding && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {isFunding ? "Signing in Lace…" : "Fund"}
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>

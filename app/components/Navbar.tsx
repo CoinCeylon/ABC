@@ -2,74 +2,94 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import {
+  BadgeCheck,
+  Briefcase,
+  FileText,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
+import { NetworkStatus } from "./NetworkStatus";
 import { WalletBar } from "./WalletBar";
 
 const ROLES = [
-  { href: "/supplier", label: "Supplier", hint: "SME" },
-  { href: "/buyer", label: "Buyer", hint: "Confirm & Repay" },
-  { href: "/market", label: "Market", hint: "Investor" },
-  { href: "/portfolio", label: "Portfolio", hint: "Collect" },
+  { href: "/supplier", label: "Supplier", hint: "Upload invoices", icon: FileText },
+  { href: "/buyer", label: "Buyer", hint: "Confirm and repay", icon: BadgeCheck },
+  { href: "/market", label: "Market", hint: "Fund invoices", icon: Store },
+  { href: "/portfolio", label: "Portfolio", hint: "Collect payouts", icon: Briefcase },
 ];
 
-export function Navbar() {
-  const pathname = usePathname();
-
+function Logo() {
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-800 bg-brand-navy text-white shadow-sm">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-        <div className="flex items-center gap-6">
-          <Link href="/supplier" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500/20 text-teal-300 ring-1 ring-teal-400/30">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-bold tracking-tight">
-                  ABC
-                </span>
-                <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-200 ring-1 ring-blue-400/30">
-                  Preprod
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-300">
-                Private Invoice Financing · Cardano + Midnight
-              </p>
-            </div>
-          </Link>
+    <Link href="/supplier" className="flex items-center gap-3">
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-teal text-white">
+        <ShieldCheck className="h-5 w-5" />
+      </span>
+      <span>
+        <span className="block text-lg font-bold leading-none tracking-tight text-white">
+          ABC
+        </span>
+        <span className="mt-1 block text-[13px] leading-none text-slate-300">
+          Private invoice financing
+        </span>
+      </span>
+    </Link>
+  );
+}
 
-          <nav
-            aria-label="Role switcher"
-            className="flex items-center gap-1 rounded-xl bg-white/10 p-1"
-          >
-            {ROLES.map((role) => {
-              const active = pathname === role.href;
-              return (
-                <Link
-                  key={role.href}
-                  href={role.href}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-white text-brand-navy shadow-sm"
-                      : "text-slate-200 hover:bg-white/10 hover:text-white"
+/** Sidebar on wide screens, a top strip on narrow ones. */
+export function Sidebar() {
+  const pathname = usePathname();
+  return (
+    <aside className="bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col">
+      <div className="px-5 pb-3 pt-5 lg:pb-8">
+        <Logo />
+      </div>
+      <nav
+        aria-label="Role switcher"
+        className="grid grid-cols-4 gap-1 px-3 pb-3 lg:flex lg:flex-col lg:pb-0"
+      >
+        {ROLES.map(({ href, label, hint, icon: Icon }) => {
+          const active = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-11 items-center justify-center gap-3 rounded-lg px-1 py-2 transition sm:px-3 lg:justify-start ${
+                active
+                  ? "bg-white text-brand-navy"
+                  : "text-slate-200 hover:bg-white/10"
+              }`}
+            >
+              <Icon className="hidden h-[18px] w-[18px] shrink-0 sm:block" />
+              <span>
+                <span className="block text-[15px] font-semibold leading-tight">
+                  {label}
+                </span>
+                <span
+                  className={`hidden text-[13px] leading-tight lg:block ${
+                    active ? "text-slate-500" : "text-slate-400"
                   }`}
                 >
-                  <span>{role.label}</span>
-                  <span
-                    className={`ml-1.5 hidden text-[10px] sm:inline ${
-                      active ? "text-slate-500" : "text-slate-400"
-                    }`}
-                  >
-                    ({role.hint})
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <WalletBar />
+                  {hint}
+                </span>
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="mt-auto hidden border-t border-white/10 p-5 lg:block">
+        <NetworkStatus />
       </div>
+    </aside>
+  );
+}
+
+export function TopBar() {
+  return (
+    <header className="sticky top-0 z-40 flex min-h-16 items-center justify-end border-b border-slate-200 bg-white px-4 py-2.5 text-slate-900 sm:px-8">
+      <WalletBar />
     </header>
   );
 }
