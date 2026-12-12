@@ -1,219 +1,272 @@
-<div align="left">
-  <img src="app/app/icon.svg" alt="ABC logo" width="48" height="48" />
-</div>
+<div align="center">
+
+<img src="app/app/icon.svg" alt="ABC — Anchor-Backed Credit Logo" width="76" height="76" />
 
 # ABC: Anchor-Backed Credit
 
-**Private invoice financing for Sri Lankan SMEs — powered by Cardano and Midnight**
+### **Privacy-preserving invoice financing for Sri Lankan SMEs — powered by Cardano & Midnight**
 
-> **Team 404 · University of Moratuwa** · UniHack 2026 · Cardano + Midnight · Blockchain for Real-World Adoption
+[![UniHack 2026](https://img.shields.io/badge/UniHack_2026-Team_404_·_University_of_Moratuwa-0f766e?style=for-the-badge)](https://github.com/CoinCeylon/ABC)
+[![Cardano Preprod](https://img.shields.io/badge/Cardano-Preprod_Plutus_V3-0033AD?style=for-the-badge&logo=cardano&logoColor=white)](https://preprod.cardanoscan.io/transaction/312fb7ba4df198e0b03d8d4bf9450a705ee0ce47c75f219b6f0a9b4e6c13a2e4)
+[![Midnight Preview](https://img.shields.io/badge/Midnight-Compact_0.29_ZK-6d28d9?style=for-the-badge)](contracts/midnight/invoice.compact)
+[![Aiken Tests](https://img.shields.io/badge/Aiken_Tests-12%2F12_Passing-16a34a?style=for-the-badge)](contracts/cardano/validators)
+[![License](https://img.shields.io/badge/License-Apache_2.0-334155?style=for-the-badge)](LICENSE)
 
-**Quick Links:** [Demo Video](#demo-video) · [Screenshots](#screenshots) · [Architecture](#system-architecture) · [Smart Contracts](#smart-contracts--technical-deep-dive) · [Running Locally](#running-locally) · [Architecture Docs](docs/architecture.md) · [Demo Script](docs/demo-script.md)
+[**Live Screenshots**](#-product-showcase) · [**Architecture**](#-system-architecture) · [**How We Used Cardano & Midnight**](#-how-we-used-cardano--midnight) · [**Verified On-Chain Proof**](#-verified-live-on-cardano-preprod) · [**Quick Start**](#-quick-start-local-setup) · [**Demo Script**](docs/demo-script.md)
 
-**The name:** in supply-chain finance, the large, creditworthy buyer is the *anchor*. Suppliers receive immediate working capital backed by an invoice their anchor has confirmed. Because the invoice is **sold (factored)** rather than borrowed against, no new loan appears on the supplier's balance sheet.
-
-Small suppliers wait 60–120 days to be paid by big buyers. **ABC** turns a buyer-confirmed invoice into a tradable token on **Cardano** that investors buy at a discount, so the supplier gets cash today and the token holder collects automatically at maturity. **Midnight** proves with zero-knowledge cryptography that the invoice is genuine, addressed to an approved anchor buyer, and **never financed before** — without revealing who the buyer is, the exact invoice amount, or what was sold.
-
----
-
-## How It Works
-
-1. **Upload off-chain (`DRAFT`):** The supplier uploads the invoice details and PDF. Nothing touches any blockchain yet.
-2. **Prove on Midnight (`CONFIRMED`):** The anchor buyer confirms the invoice with a zero-knowledge proof via `midnight-service`. Only a 32-byte invoice fingerprint (`id`) and a coarse amount band (`1 / 2 / 3`) are published to Midnight's public ledger.
-3. **Mint & list on Cardano (`LISTED`):** After verifying the Midnight registry, the platform mints one invoice NFT (asset name = Midnight's 32-byte `id`) and locks it in the Cardano `market` validator at the discounted price.
-4. **Investor funds (`FUNDED`):** An investor clicks **Fund** in Lace. In one atomic transaction, the `market` validator sends **99%** of the price in `tLKR` to the supplier, **1%** to the platform, and delivers the invoice token to the investor.
-5. **Repay & collect (`REPAID` → `CLOSED`):** On the due date, the buyer sends full face value in `tLKR` into the `repay` validator. Whoever holds the invoice token burns it (`-1`) and collects the repayment automatically — no collection agent or manual reconciliation required.
+</div>
 
 ---
 
-## The Problem
+> **TL;DR for Judges:** Small suppliers wait **60–120 days** for large corporate ("anchor") buyers to pay invoices. **ABC** lets an anchor buyer confirm an invoice privately using a **Midnight zero-knowledge proof** (proving buyer approval & preventing double-financing without leaking buyer identity, supplier identity, or exact amounts) and turns it into a **Cardano Plutus V3 invoice token**. Investors fund it atomically in one Lace transaction (**99%** instant cash to the supplier, **1%** fee to the platform) and burn the token at maturity to collect **100%** face value automatically.
 
-Small and medium enterprises are the backbone of Sri Lanka's economy: MSMEs make up over **75%** of registered businesses, contribute more than **52%** of GDP, and employ nearly **45%** of the workforce [[1]](#sources). Yet the Governor of the Central Bank of Sri Lanka has called access to finance *"the primary barrier"* for local MSMEs [[2]](#sources). Across emerging economies, the MSME finance gap is roughly **US$5.7 trillion**, or about **19% of GDP** [[3]](#sources).
-
-A typical scenario: a packaging or spice supplier delivers goods to a major supermarket chain or manufacturer on **60–120 day payment terms**. The revenue is earned, but the supplier cannot use it to pay salaries or buy raw materials. Banks demand immovable collateral the SME does not have, forcing suppliers to turn down orders or borrow informally at punitive rates.
-
-Unpaid invoices from reliable corporate buyers could be financed, except three barriers block traditional and single-chain solutions:
-- **Commercial privacy:** Corporates and suppliers will not expose customer lists, unit prices, or trading volumes to outside financiers — and certainly not on a public ledger.
-- **Double-financing fraud:** Selling the same invoice to two different financiers is the classic factoring fraud; without a shared registry, no financier can detect it.
-- **Verification & collection overhead:** Manual diligence and payout reconciliation make smaller SME invoices uneconomical to finance.
+| Pillar | What ABC Delivers |
+|---|---|
+| **Commercial Privacy (Midnight)** | Buyer identity, supplier identity, PDF, and exact invoice amount **never** touch any public ledger — only a 32-byte fingerprint (`id`) and a coarse amount band (`1/2/3`). |
+| **Anti-Double-Financing Gate** | `persistentHash` excludes amount & due date, so re-uploading a modified duplicate produces the **exact same 32-byte `id`** and is rejected on-chain by Midnight. |
+| **Atomic Settlement (Cardano)** | Three Aiken Plutus V3 validators (`invoice_nft`, `market`, `repay`) enforce single-NFT minting, atomic **99% / 1%** payouts, supplier cancel, and burn-to-collect redemption. |
+| **Verified End-to-End** | **12/12** Aiken unit tests passing + all **4** Plutus V3 lifecycle transactions (`mintAndList`, `buy`, `repay`, `redeem`) verified live on **Cardano Preprod**. |
 
 ---
 
-## Our Solution
+<details>
+<summary><strong>Table of Contents</strong> (click to expand)</summary>
 
-ABC converts a **buyer-confirmed receivable into a privacy-preserving, tradable short-term debt instrument**:
+1. [Inspiration & The Problem](#-inspiration--the-problem)
+2. [Our Solution & Worked Example](#-our-solution--worked-example)
+3. [Product Showcase (4-Role Dashboard)](#-product-showcase)
+4. [System Architecture & Diagrams](#-system-architecture)
+5. [How We Used Cardano & Midnight](#-how-we-used-cardano--midnight)
+6. [Verified Live on Cardano Preprod](#-verified-live-on-cardano-preprod)
+7. [Engineering Challenges Overcome](#-engineering-challenges-overcome)
+8. [Tech Stack](#-tech-stack)
+9. [Business Model, Go-to-Market & Roadmap](#-business-model-go-to-market--roadmap)
+10. [Repository Layout](#-repository-layout)
+11. [Quick Start (Local Setup)](#-quick-start-local-setup)
+12. [Demo Video](#-demo-video)
+13. [Team, Compliance & Sources](#-team-hackathon-compliance--sources)
 
-| Player | What they gain | What they do in ABC |
+</details>
+
+---
+
+## 💡 Inspiration & The Problem
+
+Micro, small, and medium enterprises (MSMEs) are the backbone of Sri Lanka's economy: they account for over **75%** of registered businesses, contribute more than **52%** of GDP, and employ nearly **45%** of the workforce [[1]](#sources). Yet the Governor of the Central Bank of Sri Lanka has called access to finance *"the primary barrier"* for local MSMEs [[2]](#sources). Across emerging economies, the MSME finance gap stands at roughly **US$5.7 trillion**, or **19% of GDP** [[3]](#sources).
+
+A typical SME supplier (packaging, spices, textiles, logistics) delivers goods to a major supermarket chain or manufacturer on **60–120 day payment terms**. The revenue is earned, but cash is locked for months. Banks require immovable collateral the SME does not have, forcing suppliers to turn down orders or borrow informally at punitive rates.
+
+Unpaid invoices from creditworthy corporate ("anchor") buyers *should* be easy to finance — except three structural barriers block both traditional factoring and single-chain Web3 solutions:
+
+1. **Commercial Privacy:** Corporates and suppliers refuse to expose customer lists, unit prices, or trading volumes to outside financiers — and certainly never on a public blockchain.
+2. **Double-Financing Fraud:** Selling the same invoice to two different financiers is the classic factoring attack. Without a shared registry, no financier can detect it.
+3. **Verification & Collection Overhead:** Manual diligence and payout reconciliation make smaller SME invoices uneconomical to finance.
+
+---
+
+## 🛠 Our Solution & Worked Example
+
+**ABC (Anchor-Backed Credit)** turns a buyer-confirmed receivable into a **privacy-preserving, tradable short-term debt instrument**. Because the invoice is **sold (factored)** rather than borrowed against, **no new loan appears on the supplier's balance sheet**.
+
+| Role | What They Gain | What They Do in ABC |
 |---|---|---|
-| **Supplier (SME)** | Immediate working capital today instead of waiting 90 days, with zero new debt on its books | Uploads invoice off-chain; receives `99%` of discounted price immediately upon funding |
-| **Anchor Buyer (Large Corporate)** | Healthier, reliable suppliers while keeping standard 60–120 day payment terms | Confirms invoice privately via Midnight ZK proof; repays face value at maturity |
-| **Investor** | Short-term yield backed by an approved anchor buyer, with trustless automatic payout | Browses anonymized market cards, funds via Lace, burns token at maturity to collect |
-| **Platform (ABC)** | Sustainable `1%` transaction fee on every financed invoice | Onboards approved buyers, sets credit grades, relays verified Midnight proofs to Cardano |
+| **Supplier (SME)** | Immediate working capital today instead of waiting 90 days, with zero new debt | Uploads invoice + PDF off-chain (`DRAFT`); receives **99%** of discounted price immediately upon funding |
+| **Anchor Buyer (Corporate)** | Stronger, reliable suppliers while keeping standard 60–120 day payment terms | Confirms invoice privately via **Midnight ZK proof** (`CONFIRMED`); repays 100% face value at maturity |
+| **Investor** | Short-term yield backed by an approved anchor buyer with trustless automatic payout | Browses anonymized market cards, funds via **Lace** (`FUNDED`), burns token at maturity to collect (`CLOSED`) |
+| **Platform (ABC)** | Sustainable **1%** fee enforced on-chain inside every funding transaction | Onboards approved buyers, assigns credit grades (`A/B/C`), relays verified Midnight proofs to Cardano |
 
-### Worked Example (`app/lib/pricing.ts`)
-- **Invoice:** `LKR 1,000,000` face value · Anchor Buyer Grade **A** (`12%` p.a. demo discount rate) · `90` days to maturity
-- **Discounted listing price:** `1,000,000 × (1 − 0.12 × 90 / 365)` = **`970,410 tLKR`**
-- **At funding (atomic Cardano tx):** Supplier receives **`960,706 tLKR`** (`99%`) · Platform receives **`9,704 tLKR`** (`1%` fee) · Investor receives the invoice token
-- **At maturity (day 90):** Buyer repays **`1,000,000 tLKR`** → Investor burns the token and collects **`1,000,000 tLKR`**, earning **`29,590 tLKR`** (**~12.4% annualized**)
+### Worked Example ([`app/lib/pricing.ts`](app/lib/pricing.ts))
 
----
+> **Scenario:** *Lanka Packaging (Pvt) Ltd* invoices *Ceylon Fresh Supermarkets* (Anchor Grade **A**, `12%` p.a. demo discount rate) for **`1,000,000 tLKR`**, payable in **90 days**.
 
-## Why Cardano and Midnight
-
-- **Midnight provides commercial privacy and anti-fraud:** A buyer confirms an invoice inside a zero-knowledge circuit proving it is an approved buyer (via Merkle path membership), the invoice is addressed to it, the amount is positive, the due date is within 120 days, and the invoice fingerprint has never been registered before. Neither names nor exact amounts touch Midnight's public state.
-- **Cardano provides liquidity and automatic settlement:** The invoice token is a native Plutus V3 asset. Investors can hold or transfer it freely; the `repay` validator pays out solely to whoever burns the matching token in the same transaction.
-- **Neither chain is enough alone:** A public chain alone leaks sensitive commercial relationships. A private database alone forces suppliers and investors to trust one central operator with both the ledger and the money.
-
-### What Goes Where (Privacy Boundary)
-
-| Data | Off-Chain (`invoices.json` + PDFs) | Midnight Private Witness | Midnight Public Ledger | Cardano Preprod |
-|---|---|---|---|---|
-| Buyer & supplier names, invoice number, description, PDF | Yes (platform only) | Hash inputs only | **No** | **No** |
-| Buyer secret key & Merkle path | No | Yes (buyer/service only) | **No** | **No** |
-| Approved buyers | Yes | Merkle leaf check | Merkle root & hashed PKs only | **No** |
-| Invoice fingerprint (`id`, 32 bytes) | Yes | Computed in circuit | **Yes** (`usedInvoices` set) | **Yes** (Cardano token name) |
-| Amount band (`1`: `<500k`, `2`: `500k–2M`, `3`: `2M+`) | Yes | Computed in circuit | **Yes** (`invoiceBand` map) | **No** |
-| Listing price, face value, supplier PKH, payouts | Yes | Exact amount checked `> 0` | **No** | **Yes** (`MarketDatum` / `tLKR` UTxOs) |
+1. **Discounted Listing Price:** `1,000,000 × (1 − 0.12 × 90 / 365)` = **`970,410 tLKR`**
+2. **At Funding (1 atomic Cardano tx):**
+   - Supplier receives **`960,706 tLKR`** (**99%**) immediately
+   - Platform receives **`9,704 tLKR`** (**1%** fee)
+   - Investor receives the **Invoice NFT** (asset name = Midnight's 32-byte `id`)
+3. **At Maturity (Day 90):**
+   - Buyer locks **`1,000,000 tLKR`** in `repay.ak`
+   - Token holder burns the NFT (`-1`) and automatically collects **`1,000,000 tLKR`** — earning **`29,590 tLKR`** (**~12.4% annualized**)
 
 ---
 
-## Screenshots
+## 🖥 Product Showcase
+
+ABC ships with a 4-role Next.js 15 finance dashboard connected to **Lace (Cardano Preprod)** and **Midnight Preview**, complete with live network health indicators and real-time `tLKR` / `tADA` balances.
 
 | Supplier Dashboard — Upload & Track Invoices | Buyer Dashboard — ZK Proof Confirm & Repay |
 |---|---|
 | ![Supplier Dashboard](docs/screenshots/supplier.png) | ![Buyer Dashboard](docs/screenshots/buyer.png) |
-| Upload off-chain invoices (`DRAFT`), monitor 6-step progress, trigger **Upload again** for double-financing checks, or **Cancel** `LISTED` tokens. | Confirm supplier invoices with Midnight ZK proofs (`Confirm (ZK Proof)`) and repay face value (`Repay`) into the Cardano repay validator. |
+| Upload off-chain invoices (`DRAFT`), track the 6-step lifecycle, test anti-fraud via **Upload again**, or **Cancel** unsold `LISTED` tokens. | Confirm invoices via **Midnight ZK proofs** (`Confirm (ZK Proof)`) and repay 100% face value (`Repay`) into the Cardano `repay` validator. |
 
-| Investor Market — Privacy-Preserving Listings | Investor Portfolio — Burn Token & Collect |
+| Investor Market — Anonymized Listings | Investor Portfolio — Burn NFT & Collect |
 |---|---|
 | ![Investor Market](docs/screenshots/market.png) | ![Investor Portfolio](docs/screenshots/portfolio.png) |
-| Displays **only** `Approved buyer`, credit grade (`A/B/C`), amount band, due date, discounted price, and annualized return — **no buyer or supplier names**. | Reads invoice tokens held in the connected Lace wallet and lets the holder burn the token (`-1`) to collect full `tLKR` payout once `REPAID`. |
+| Displays **only** `Approved buyer`, credit grade (`A/B/C`), amount band, due date, discounted price, and annualized return — **never buyer or supplier names**. | Reads invoice tokens directly from the connected Lace wallet and lets the holder burn the NFT (`-1`) to collect full `tLKR` payout once `REPAID`. |
 
 ---
 
-## System Architecture
+## 🏗 System Architecture
 
 ### Component & Trust-Boundary Diagram
 
 ![ABC Component and Trust-Boundary Architecture](docs/diagrams/architecture.png)
 
-### End-to-End Flow (Sequence Diagram)
+### End-to-End 9-Step Financing Sequence
 
 ![ABC End-to-End 9-Step Financing Sequence](docs/diagrams/sequence.png)
 
-### Enforced Invoice Lifecycle
+### Enforced Invoice Lifecycle & Anti-Fraud Gate
 
 ![ABC Enforced Invoice Lifecycle State Machine](docs/diagrams/lifecycle.png)
 
-Transition rules are enforced both on-chain (by the validators) and off-chain by `canMove()` in [app/lib/store.ts](app/lib/store.ts). For full technical details, see [docs/architecture.md](docs/architecture.md).
+State transitions are strictly enforced on-chain by the Midnight & Cardano smart contracts and off-chain by `canMove()` in [`app/lib/store.ts`](app/lib/store.ts). For the full architectural breakdown, see [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
-## Smart Contracts & Technical Deep Dive
+## 🔐 How We Used Cardano & Midnight
 
-### Midnight Contract (`contracts/midnight/invoice.compact`)
-Compiled with **Compact 0.37.0** (`pragma language_version 0.29`), running on **Midnight.js 6.0.0** and **Midnight Proof Server 9.0.2** (`Preview` network):
-- **Anonymous Buyer Membership:** Approved buyer keys live in `approvedBuyers: HistoricMerkleTree<10, Bytes<32>>`. `confirmInvoice()` checks both `path.leaf == pk` and `approvedBuyers.checkRoot(...)`, proving the buyer is approved without revealing which buyer it is.
-- **Probe-Resistant, Amount-Independent Double-Financing Check:**
-  ```
+Neither chain alone solves invoice financing: a public chain alone leaks sensitive commercial relationships, while a private ledger alone forces everyone to trust one central custodian with both state and money. **ABC pairs Midnight for privacy & anti-fraud with Cardano for liquidity & settlement.**
+
+### 1. Midnight Privacy Layer ([`contracts/midnight/invoice.compact`](contracts/midnight/invoice.compact))
+*Compiled with Compact 0.37.0 (`pragma language_version 0.29`), Midnight.js 6.0.0, and Proof Server 9.0.2 on **Midnight Preview**.*
+
+- **Anonymous Approved-Buyer Membership:** Approved buyer public keys are stored in `approvedBuyers: HistoricMerkleTree<10, Bytes<32>>`. `confirmInvoice()` proves `path.leaf == pk` and `approvedBuyers.checkRoot(...)` in zero knowledge — proving an anchor buyer approved the invoice **without revealing which buyer it is**.
+- **Probe-Resistant, Amount-Independent Anti-Double-Financing:**
+  ```compact
   id = persistentHash("invoicefi:invoice:", sha256(supplierAddr), sha256(UPPER(invoiceNumber)), buyerSecretKey)
   ```
-  Because `id` excludes `amount` and `dueDays`, re-uploading the same invoice with a modified amount still yields the exact same `id` and is rejected (`"Invoice already registered"`). Because `buyerSecretKey` is inside the hash, outsiders cannot brute-force or probe the public `usedInvoices` set.
-- **Minimal Public Disclosure:** Only `id` (in `usedInvoices`) and `bandOf(amount)` (`1` `< 500k`, `2` `500k–2M`, `3` `>= 2M`, in `invoiceBand`) are ever passed to `disclose()`.
+  Because `id` excludes `amount` and `dueDays`, re-uploading the same invoice with altered terms generates the **identical 32-byte `id`** and is rejected (`"Invoice already registered"`). Including `buyerSecretKey` prevents outsiders from brute-forcing the public `usedInvoices` set.
+- **Minimal Public Disclosure:** Only `id` (in `usedInvoices`) and `bandOf(amount)` (`1`: `<500k`, `2`: `500k–2M`, `3`: `≥2M`) are ever passed to `disclose()`.
 
-### Cardano Contracts (`contracts/cardano/`, Aiken v1.1.24 → Plutus V3)
-Compiled with **Aiken v1.1.24** (`aiken check`: **12/12 unit tests passing**):
-- **`validators/invoice_nft.ak` (`MintInvoice` / `BurnInvoice`):** Only the platform key can mint, and strictly `1` token per transaction (using Midnight's 32-byte `id` as the Cardano asset name). Burning (`qty < 0`) is open to anyone holding the token.
-- **`validators/market.ak` (`Buy` / `Cancel`):** Holds listed invoice tokens with `MarketDatum { supplier, price, invoice_name }`. On `Buy`, verifies `paid_to(supplier) >= price - fee` and `paid_to(platform) >= fee` (`fee = price / 100`, 1%). On `Cancel`, requires `supplier` signature.
-- **`validators/repay.ak`:** Holds the buyer's `tLKR` repayment with `RepayDatum { invoice_name }`. Releases funds only if `assets.quantity_of(self.mint, invoice_policy, d.invoice_name) == -1` — proving the collector burned the exact invoice token.
-- **Preprod Conway Compatibility:** In [app/lib/cardano.ts](app/lib/cardano.ts), `fixScriptDataHash()` dynamically fetches Preprod's live `PlutusV3` cost model (`350` entries) from Blockfrost to compute Conway `script_data_hash` accurately, and `freshUtxos()` / `pickCollateral()` handle Lace UTxO cache lag and collateral selection automatically.
+### 2. Cardano Settlement Layer ([`contracts/cardano/`](contracts/cardano/))
+*Compiled with Aiken v1.1.24 → **Plutus V3** (**12/12** unit tests passing via `aiken check`).*
 
-### Verified Live on Cardano Preprod
-All 4 Plutus V3 lifecycle transactions and the `tLKR` minting policy were executed and confirmed on **Cardano Preprod**:
-- **`tLKR` Policy ID:** `eb76efa89ead3d05980a854cba7cab7c3b4bb4ebac2989d0e3423e57` ([Mint + Distribute Tx](https://preprod.cardanoscan.io/transaction/0e6d8efa2155b81da45b68ec8f3725009cd60176f7a88416689eff2b2f5101fb))
-- **`1) mintAndList`:** [c7a47963...24ac756](https://preprod.cardanoscan.io/transaction/c7a479639a5a37550b256bf35e0453f5232aef640ee2a89b348d2d36f24ac756)
-- **`2) buy` (`market` 99%/1% split):** [0aacfc0d...87404809](https://preprod.cardanoscan.io/transaction/0aacfc0dfa1beab64a6098e059ad33f6bab00faa13f9f68ce7dac67d87404809)
-- **`3) repay` (`repay` lock):** [257c3d7d...8be3505](https://preprod.cardanoscan.io/transaction/257c3d7d9ff1cd0f2b0abba016d0317befdc335a75308819309f8be7b8be3505)
-- **`4) redeem` (`repay` spend + NFT burn):** [312fb7ba...c13a2e4](https://preprod.cardanoscan.io/transaction/312fb7ba4df198e0b03d8d4bf9450a705ee0ce47c75f219b6f0a9b4e6c13a2e4)
+| Validator | File | On-Chain Guarantees |
+|---|---|---|
+| **Invoice NFT Minting Policy** | [`validators/invoice_nft.ak`](contracts/cardano/validators/invoice_nft.ak) | `MintInvoice`: requires platform signature and strictly `+1` token with asset name = Midnight's 32-byte `id`. `BurnInvoice`: open to any holder burning `-1`. |
+| **Marketplace Escrow** | [`validators/market.ak`](contracts/cardano/validators/market.ak) | Holds listed NFT with `MarketDatum { supplier, price, invoice_name }`. On `Buy`, enforces `paid_to(supplier) >= price - fee` and `paid_to(platform) >= fee` (`1%`). On `Cancel`, requires supplier signature. |
+| **Repayment Vault** | [`validators/repay.ak`](contracts/cardano/validators/repay.ak) | Holds buyer's `100%` `tLKR` repayment with `RepayDatum { invoice_name }`. Releases payout **only** when `assets.quantity_of(self.mint, invoice_policy, d.invoice_name) == -1` in the same tx. |
 
-### Prototype Trust Boundaries (and Production Path)
-- **Midnight → Cardano bridge:** Today the Next.js backend reads Midnight's public registry and then signs Cardano minting (`mintAndList`). Because every Cardano token name equals Midnight's 32-byte `id`, anyone can publicly audit that every listed token corresponds to a confirmed Midnight entry. When native Midnight–Cardano cross-chain verification is available, this relay step becomes trustless.
-- **Buyer proof key:** In the hackathon demo, `DEMO_BUYER_SK` sits in `midnight-service/.env` so the **Confirm** button generates proofs smoothly; in production, each corporate buyer signs proofs inside its own Midnight wallet.
-- **Single-listing market buys:** The UI enforces buying one listing per transaction; a production `market.ak` upgrade would tag payment outputs with `invoice_name` or enforce a single script input to prevent double satisfaction across batched buys.
+### Data Privacy Boundary Matrix
+
+| Data Field | Off-Chain Store | Midnight Private Witness | Midnight Public Ledger | Cardano Preprod |
+|---|---|---|---|---|
+| Buyer & supplier names, invoice #, line items, PDF | Yes (platform only) | Hash inputs only | **No** | **No** |
+| Buyer secret key & Merkle path | No | Yes (local prover only) | **No** | **No** |
+| Approved buyers list | Yes | Merkle leaf check | Merkle root & hashed PKs | **No** |
+| Invoice fingerprint (`id`, 32 bytes) | Yes | Computed in circuit | **Yes** (`usedInvoices`) | **Yes** (NFT asset name) |
+| Amount band (`1 / 2 / 3`) | Yes | Computed in circuit | **Yes** (`invoiceBand`) | **No** |
+| Discounted price, face value, payouts (`tLKR`) | Yes | Checked `amount > 0` | **No** | **Yes** (Datums & UTxOs) |
 
 ---
 
-## Business Model, Go-to-Market & Risks
+## ⛓ Verified Live on Cardano Preprod
+
+Every contract action and the `tLKR` test settlement token have been executed and confirmed on **Cardano Preprod**:
+
+| Step | Action / Asset | On-Chain Explorer Proof (Cardanoscan Preprod) |
+|---|---|---|
+| **0** | **`tLKR` Token Policy** (`50,000,000 tLKR` minted & distributed) | Policy `eb76efa8...3423e57` · [Mint & Distribute Tx](https://preprod.cardanoscan.io/transaction/0e6d8efa2155b81da45b68ec8f3725009cd60176f7a88416689eff2b2f5101fb) |
+| **1** | **`mintAndList`** (`invoice_nft.ak` mint `+1` → lock in `market.ak`) | [`c7a47963...24ac756`](https://preprod.cardanoscan.io/transaction/c7a479639a5a37550b256bf35e0453f5232aef640ee2a89b348d2d36f24ac756) |
+| **2** | **`buy`** (`market.ak` atomic `99%` supplier / `1%` platform split + NFT transfer) | [`0aacfc0d...87404809`](https://preprod.cardanoscan.io/transaction/0aacfc0dfa1beab64a6098e059ad33f6bab00faa13f9f68ce7dac67d87404809) |
+| **3** | **`repay`** (Buyer locks `100%` face value `tLKR` in `repay.ak`) | [`257c3d7d...8be3505`](https://preprod.cardanoscan.io/transaction/257c3d7d9ff1cd0f2b0abba016d0317befdc335a75308819309f8be7b8be3505) |
+| **4** | **`redeem`** (Investor burns NFT `-1` via `invoice_nft.ak` & collects `repay.ak`) | [`312fb7ba...c13a2e4`](https://preprod.cardanoscan.io/transaction/312fb7ba4df198e0b03d8d4bf9450a705ee0ce47c75f219b6f0a9b4e6c13a2e4) |
+
+---
+
+## 🧩 Engineering Challenges Overcome
+
+1. **Conway Era Plutus V3 `ScriptIntegrityHashMismatch` on Preprod:**
+   Mesh SDK 1.8.14 hashed a bundled Plutus V3 cost model that differed from Cardano Preprod's live **350-entry** Conway cost model, causing script spends to fail submission. We solved this in [`app/lib/cardano.ts`](app/lib/cardano.ts) with `fixScriptDataHash()`, which dynamically fetches live protocol cost models from Blockfrost and recomputes the exact Conway `script_data_hash` before signing.
+2. **Preventing Tampered Double-Financing Without Exposing Invoice Details:**
+   Hashing the full invoice payload would let a fraudster tweak the amount by 1 LKR and finance the same invoice twice; hashing only the invoice number would let outsiders brute-force the public set. We engineered a domain-separated `persistentHash` keyed by `buyerSecretKey` and normalized `(supplierAddr, UPPER(invoiceNumber))` inside `contracts/midnight/invoice.compact`.
+3. **Next.js 15 WASM Bundling & Lace Wallet UTxO Lag:**
+   Mesh's `libsodium` and CSL WASM modules conflicted across Next.js 15 server/client bundles, and rapid back-to-back wallet transactions hit stale Lace UTxO caches. We resolved bundling in [`app/next.config.mjs`](app/next.config.mjs) and added `freshUtxos()` / `pickCollateral()` in [`app/lib/cardano.ts`](app/lib/cardano.ts) to query fresh UTxOs and select clean `tADA`-only collateral reliably.
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Zero-Knowledge Privacy** | Midnight Preview Network · Compact `0.29` (`0.37.0`) · Midnight.js `6.0.0` · Proof Server `9.0.2` (Docker) |
+| **Smart Contracts & Settlement** | Cardano Preprod · Aiken `v1.1.24` (Plutus V3) · Mesh SDK `1.8.14` · Blockfrost API · Lace Wallet (CIP-30) |
+| **Application & Bridge** | Next.js `15` (App Router) · React · TypeScript · Tailwind CSS · Express (`midnight-service` `:4000`) |
+| **Testing & Verification** | `aiken check` (12 validator tests) · `scripts/test-flow.ts` (live Preprod e2e) · `yarn check:offline` & `yarn check:live` |
+
+---
+
+## 📈 Business Model, Go-to-Market & Roadmap
 
 ### Business Model
-- **Primary revenue:** A **1% platform fee** deducted automatically inside the Cardano `buy` transaction. *(Future: modest investor servicing fee and credit-analytics subscriptions.)*
-- **Unit-economics illustration (assumptions, not forecasts):** `200` invoices/month × `LKR 1,000,000` average face value = `LKR 200M` monthly financed volume = **`LKR 2,000,000/month`** in platform fees, with low marginal transaction costs.
-- **Risk-adjusted pricing:** `price = faceValue × (1 − annualRate × dueDays / 365)`, rounded down, using demo annual rates of **12%** (Grade A), **16%** (Grade B), and **20%** (Grade C).
-- **Planned reserve fund:** A small fraction of each fee allocated to a pool absorbing late-payment delays.
+- **Primary Revenue:** Automatic **1% platform fee** deducted on-chain inside every Cardano `buy` transaction. *(Future: modest investor servicing fee and credit-analytics subscriptions.)*
+- **Unit Economics Illustration (assumptions, not forecasts):** `200` invoices/month × `LKR 1,000,000` average face value = `LKR 200M` monthly financed volume = **`LKR 2,000,000/month`** in platform fees with low marginal on-chain settlement cost.
+- **Risk-Adjusted Pricing:** `price = floor(faceValue × (1 − annualRate × dueDays / 365))` using demo annual rates of **12%** (Grade A), **16%** (Grade B), and **20%** (Grade C).
 
 ### Go-to-Market
-1. **Sign one anchor buyer** (a large supermarket chain, manufacturer, or exporter that benefits from liquid, reliable suppliers).
-2. **Onboard its SME suppliers through the anchor** — acquiring dozens of suppliers per anchor rather than one by one.
-3. **Seed liquidity** with licensed finance-company partners and professional investors first, expanding investor access as regulatory approvals permit.
-4. **Replicate** across additional domestic anchors, export receivables, and regional South Asian markets.
+1. **Sign one anchor corporate** (major supermarket chain, manufacturer, or exporter that benefits from liquid, reliable suppliers).
+2. **Onboard dozens of SME suppliers through the anchor** rather than acquiring SMEs one by one.
+3. **Seed liquidity** with licensed Sri Lankan finance-company partners and professional investors first, expanding as regulatory approvals permit.
+4. **Replicate** across domestic anchors, export receivables, and South Asian supply chains.
 
-### Risks & Mitigations
+### Prototype Trust Boundaries, Risks & Mitigations
 
-| Risk | Mitigation |
+| Risk / Prototype Boundary | Mitigation & Production Path |
 |---|---|
-| **Buyer defaults or pays late** | Approved anchor buyers only, credit grading, on-chain confirmation as verifiable evidence for recovery, planned reserve fund, and roadmap collateral escrow for smaller buyers. |
-| **Securities / debt regulation** | Invoice tokens resemble short-term debt instruments; launch via a licensed finance-company partner with professional investors before retail expansion. |
-| **Rupee (`LKR`) settlement** | Prototype uses `tLKR` on Preprod; production fiat settlement routes through a licensed banking/finance partner. |
-| **Centralized Midnight–Cardano relay** | Publicly auditable via matching 32-byte IDs today; replaceable with a native trustless Midnight–Cardano bridge once available. |
+| **Centralized Midnight → Cardano relay** | Today the Next.js bridge reads Midnight's public registry before signing `mintAndList`. Because every Cardano token name equals Midnight's 32-byte `id`, anyone can audit 1:1 parity publicly; native Midnight–Cardano cross-chain verification makes this fully trustless. |
+| **Demo buyer proof key (`DEMO_BUYER_SK`)** | Kept in `midnight-service/.env` for smooth hackathon demos; in production, each anchor buyer signs proofs inside its own Midnight wallet. |
+| **Buyer defaults or late payment** | Approved anchor buyers only, credit grading, on-chain confirmation as verifiable evidence, planned reserve fund from fee split, and roadmap collateral escrow for smaller buyers. |
+| **Securities & `LKR` fiat settlement** | Prototype settles in `tLKR` on Preprod; production launches with a licensed Sri Lankan finance partner for regulated investor access and real LKR rails. |
+| **Batched market buys** | UI enforces 1 listing per tx; production `market.ak` tags outputs with `invoice_name` (or enforces single script input) to prevent double satisfaction across batched buys. |
 
 ### Roadmap
-- **Hackathon MVP (Built):** Off-chain upload & PDF storage, private Midnight `InvoiceRegistry` ZK confirmation & anti-double-financing registry, Cardano `invoice_nft` / `market` / `repay` Plutus V3 contracts, `Cancel` listing, and 4-role Lace-connected Next.js dashboard.
+- **Hackathon MVP (Built):** Off-chain upload & PDF storage, private Midnight `InvoiceRegistry` ZK confirmation & anti-double-financing gate, Cardano Plutus V3 `invoice_nft` / `market` / `repay` contracts, supplier `Cancel`, and 4-role Lace-connected dashboard.
 - **Next:** Collateral escrow validator (`130%` lock for non-anchor buyers), secondary-market investor resale, in-browser buyer Midnight wallet proving, and automated reserve-fund fee splits.
-- **Pilot:** First anchor corporate, its supplier network, and a licensed Sri Lankan finance partner with real LKR settlement.
+- **Pilot:** First anchor corporate, its supplier network, and a licensed Sri Lankan finance partner with live LKR settlement.
 
 ---
 
-## Repository Layout
+## 📁 Repository Layout
 
 | Path | Contents |
 |---|---|
-| [`contracts/cardano/`](contracts/cardano/) | Aiken Plutus V3 project (`lib/types.ak`, `validators/invoice_nft.ak`, `market.ak`, `repay.ak`, `plutus.json`) |
+| [`contracts/cardano/`](contracts/cardano/) | Aiken Plutus V3 validators (`lib/types.ak`, `validators/invoice_nft.ak`, `market.ak`, `repay.ak`, `plutus.json`) |
 | [`contracts/midnight/`](contracts/midnight/) | Compact ZK contract (`invoice.compact` + minimal fallback `invoice-minimal.compact`) |
 | [`midnight-service/`](midnight-service/) | Node + Express + Midnight.js 6 service (`:4000`), deploy script, wallet DUST sync, offline/live checks |
-| [`app/`](app/) | Next.js 15 dashboard (`Supplier`, `Buyer`, `Market`, `Portfolio`), Mesh SDK transaction builders, and `/api/*` bridge routes |
+| [`app/`](app/) | Next.js 15 4-role dashboard (`Supplier`, `Buyer`, `Market`, `Portfolio`), Mesh SDK tx builders, `/api/*` bridge |
 | [`scripts/`](scripts/) | Cardano Preprod CLI utilities (`mint-tlkr.ts`, `test-flow.ts`) |
-| [`docs/`](docs/) | Detailed [architecture.md](docs/architecture.md) and [demo-script.md](docs/demo-script.md) |
+| [`docs/`](docs/) | Detailed [`architecture.md`](docs/architecture.md), [`demo-script.md`](docs/demo-script.md), screenshots & diagrams |
 
 ---
 
-## Running Locally
+## 🚀 Quick Start (Local Setup)
 
-### 1. Prerequisites
-- **Node.js 22+** and npm/yarn
+### Prerequisites
+- **Node.js 22+** and npm / yarn
 - **Aiken v1.1+** (`npm install -g @aiken-lang/aiken`)
-- **Docker Desktop** (for `midnightntwrk/proof-server:9.0.2`) and **WSL 2 Ubuntu** (for the Compact compiler & `midnight-service`)
-- **Blockfrost Preprod API key**
-- **Lace Browser Extension** switched to **Cardano Preprod** (and **Midnight Preview** if funding the Midnight wallet directly)
+- **Docker Desktop** (for `midnightntwrk/proof-server:9.0.2`) & **WSL 2 Ubuntu** (for Compact compiler & `midnight-service`)
+- **Blockfrost Preprod API key** & **Lace Browser Extension** (switched to **Cardano Preprod**)
 
-### 2. Cardano Smart Contracts & `tLKR` Setup
+### 1. Cardano Contracts & `tLKR` Setup
 ```bash
 cd contracts/cardano
 aiken check    # runs all 12 validator unit tests
 aiken build    # compiles plutus.json
 ```
-Copy [`.env.example`](.env.example) to `app/.env.local`, set `NEXT_PUBLIC_BLOCKFROST_KEY` (Preprod) and `PLATFORM_MNEMONIC` (testnet-only 24-word mnemonic funded with Preprod `tADA`), then install `app/` dependencies and mint `50,000,000 tLKR`:
+Copy [`.env.example`](.env.example) to `app/.env.local`, set `NEXT_PUBLIC_BLOCKFROST_KEY` and `PLATFORM_MNEMONIC` (testnet-only 24-word mnemonic funded with Preprod `tADA`), then install `app/` dependencies and mint `50,000,000 tLKR`:
 ```bash
 cd app && npm install && cd ..
 app/node_modules/.bin/tsx --env-file=app/.env.local scripts/mint-tlkr.ts
 ```
-Copy the printed `NEXT_PUBLIC_PLATFORM_ADDR`, `NEXT_PUBLIC_PLATFORM_PKH`, and `NEXT_PUBLIC_TLKR_POLICY` into `app/.env.local`, fund Buyer and Investor Lace Preprod wallets with `tADA` + `tLKR`, and optionally verify all 4 Plutus V3 transactions end-to-end on Preprod:
+Paste the printed `NEXT_PUBLIC_PLATFORM_ADDR`, `NEXT_PUBLIC_PLATFORM_PKH`, and `NEXT_PUBLIC_TLKR_POLICY` into `app/.env.local`. Optionally run all 4 Plutus V3 transactions live on Preprod:
 ```bash
 app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-flow.ts
 ```
-*(Set `FAKE_CARDANO=1` in `app/.env.local` if you want to test the Midnight and API flow without live Cardano transactions.)*
+*(Set `FAKE_CARDANO=1` in `app/.env.local` to test the Midnight + API flow without live Cardano transactions.)*
 
-### 3. Midnight Proof Server & `midnight-service` (port `4000`)
-Inside WSL Ubuntu (see [midnight-service/README.md](midnight-service/README.md) for full details):
+### 2. Midnight Proof Server & Service (`:4000`)
+Inside WSL Ubuntu (see [`midnight-service/README.md`](midnight-service/README.md) for full instructions):
 ```bash
 cd midnight-service
 corepack enable && yarn install
@@ -221,40 +274,34 @@ yarn compile
 yarn proof:up          # starts Docker proof server on :6300
 cp .env.example .env   # fill in Midnight seed, ADMIN_SK, DEMO_BUYER_SK, password
 yarn check:offline     # verifies invoice-id and pricing rules locally
-yarn wallet            # prints address; fund with tNIGHT from Preview faucet, then re-run to register tDUST
-yarn deploy            # deploys InvoiceRegistry & approves the demo buyer
+yarn wallet            # prints address; fund with tNIGHT from Preview faucet, then re-run for tDUST
+yarn deploy            # deploys InvoiceRegistry & approves demo buyer
 yarn start             # starts HTTP API on http://localhost:4000
-yarn check:live        # optional (2nd terminal): tests live confirm + duplicate rejection
 ```
 
-### 4. Next.js Finance Dashboard (port `3000`)
+### 3. Launch the Dashboard (`:3000`)
 ```bash
 cd app
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000). The sidebar provides the **Supplier · Buyer · Market · Portfolio** role switcher alongside live **Midnight** & **Cardano** connection indicators (`NetworkStatus`), and the top bar connects your **Lace** wallet with live `tLKR` and `tADA` balances.
+Open **`http://localhost:3000`** — switch between **Supplier · Buyer · Market · Portfolio** in the sidebar and connect **Lace (Preprod)** in the top bar.
 
 ---
 
-## Demo Video
+## 🎥 Demo Video
 
-_Unlisted YouTube walkthrough (2–4 minutes) — link to be added upon recording. See [docs/demo-script.md](docs/demo-script.md) for the recording shot list._
-
----
-
-## Sources
-
-1. Ministry of Industries, Sri Lanka: [National SME Strategy Framework 2026](https://www.industry.gov.lk/web/wp-content/uploads/2026/05/National-SME-Strategy-Framework-2026-MAY-5.pdf)
-2. Sunday Times (Sri Lanka), 6 July 2025: [Access to finance stalls MSMEs in Sri Lanka, says CB Governor](https://www.sundaytimes.lk/250706/business-times/access-to-finance-stalls-msmes-in-sri-lanka-says-cb-governor-602988.html)
-3. IFC / World Bank: [MSME Finance Gap in Emerging Markets and Developing Economies](https://www.ifc.org/content/dam/ifc/doc/2026/msme-finance-gap-in-emerging-markets-and-developing-economies.pdf) · [World Bank SME Finance Overview](https://www.worldbank.org/en/topic/smefinance)
+_Unlisted YouTube walkthrough (2–4 minutes) — link to be added upon recording. See [`docs/demo-script.md`](docs/demo-script.md) for the live demo flow & shot list._
 
 ---
 
-## Hackathon Rules Compliance
+## 👥 Team, Hackathon Compliance & Sources
 
-- Runs **exclusively on testnets** (Cardano **Preprod** and Midnight **Preview**).
-- **No private keys, seed phrases, `.env` files, or uploaded PDFs** are committed: see [`.gitignore`](.gitignore) and [`.env.example`](.env.example).
+- **Team:** **Team 404 · University of Moratuwa** — *UniHack 2026 (Cardano + Midnight · Blockchain for Real-World Adoption)*
+- **Testnet-Only Compliance:** Runs exclusively on **Cardano Preprod** and **Midnight Preview**.
+- **Security Hygiene:** Zero private keys, mnemonics, `.env` files, or uploaded invoice PDFs are committed — enforced via [`.gitignore`](.gitignore) and [`.env.example`](.env.example).
+- **License:** Licensed under the [Apache License 2.0](LICENSE).
 
-## License
-
-Licensed under the [Apache License 2.0](LICENSE).
+### Sources
+1. Ministry of Industries, Sri Lanka — [National SME Strategy Framework 2026](https://www.industry.gov.lk/web/wp-content/uploads/2026/05/National-SME-Strategy-Framework-2026-MAY-5.pdf)
+2. Sunday Times (Sri Lanka), 6 July 2025 — [Access to finance stalls MSMEs in Sri Lanka, says CB Governor](https://www.sundaytimes.lk/250706/business-times/access-to-finance-stalls-msmes-in-sri-lanka-says-cb-governor-602988.html)
+3. IFC / World Bank — [MSME Finance Gap in Emerging Markets and Developing Economies](https://www.ifc.org/content/dam/ifc/doc/2026/msme-finance-gap-in-emerging-markets-and-developing-economies.pdf) · [World Bank SME Finance Overview](https://www.worldbank.org/en/topic/smefinance)
