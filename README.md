@@ -26,8 +26,8 @@ In supply-chain finance, the large, creditworthy buyer is called the **anchor**.
 
 ABC splits the work across two blockchains because a single chain cannot do both jobs well:
 
-- **Midnight (Preview network)** handles private verification and fraud prevention. The anchor buyer proves in zero knowledge that it is an approved buyer and that this invoice has never been financed before. Buyer names, supplier names, PDFs, and exact invoice amounts never go on-chain.
-- **Cardano (Preprod testnet)** handles liquidity and payout settlement. Once Midnight confirms the invoice, the platform mints one native Plutus V3 invoice token (using Midnight's 32-byte invoice ID as the asset name). An investor buys it in one atomic Lace transaction (99% instant payout to the supplier, 1% platform fee) and burns the token at maturity to collect the full face value automatically.
+- **Midnight (Preview network)** handles private verification and fraud prevention. The anchor buyer proves in zero knowledge that it is an approved buyer and that this invoice has never been financed before. Buyer names, supplier names and PDFs never go on-chain, and Midnight publishes only a rough amount band.
+- **Cardano (Preprod testnet)** handles liquidity and payout settlement. Once Midnight confirms the invoice, the platform mints one native Plutus V3 invoice token (using Midnight's 32-byte invoice ID as the asset name). An investor buys it in one atomic Lace transaction (99% instant payout to the supplier, 1% platform fee) and, once the buyer repays, burns the token to collect the full face value.
 
 ---
 
@@ -46,7 +46,7 @@ If you are reviewing this repository during judging, here is the fastest way to 
 
 ## The Problem
 
-MSMEs make up over **75%** of registered businesses in Sri Lanka, contribute more than **52%** of GDP, and employ nearly **45%** of the workforce [[1]](#sources). Even so, the Central Bank Governor has called access to finance *"the primary barrier"* for local MSMEs [[2]](#sources). Across emerging markets, the MSME financing gap is estimated at **US$5.7 trillion** (~19% of GDP) [[3]](#sources).
+MSMEs make up over **75%** of registered businesses in Sri Lanka, contribute more than **52%** of GDP, and employ nearly **45%** of the workforce [[1]](#sources). Even so, the Central Bank Governor has called access to finance *"the primary barrier"* for local MSMEs [[2]](#sources). Across emerging markets, the MSME financing gap was about **US$4.0 trillion** in 2023 (~11% of GDP) [[3]](#sources).
 
 A common case: a packaging or spice supplier delivers goods to a supermarket chain on 90-day credit terms. The sale is real and the buyer is reliable, but the supplier cannot pay staff or buy raw materials until day 90. Local banks typically require land or property as collateral, which most small suppliers do not have.
 
@@ -66,7 +66,7 @@ The full lifecycle takes five steps:
 2. **Confirm with a Midnight ZK proof (`CONFIRMED`):** The anchor buyer clicks **Confirm (ZK Proof)**. `midnight-service` generates a zero-knowledge proof locally using the Midnight proof server. Midnight records only a 32-byte invoice fingerprint (`id`) and a coarse amount band (`1`, `2`, or `3`).
 3. **Mint and list on Cardano (`LISTED`):** The Next.js bridge checks Midnight's public registry to verify the invoice is confirmed, then mints one invoice NFT on Cardano (asset name = Midnight's 32-byte `id`) and locks it in the `market` validator at the discounted price.
 4. **Investor funds (`FUNDED`):** An investor sees an anonymized card on the Market page and clicks **Fund** in Lace. One atomic Cardano transaction sends **99%** of the price in `tLKR` (our Preprod test rupee token) to the supplier, **1%** to the platform, and transfers the invoice NFT to the investor.
-5. **Repay and redeem (`REPAID` -> `CLOSED`):** On the due date, the buyer locks 100% face value in `tLKR` inside the `repay` validator. Whoever holds the invoice NFT burns it (`-1`) and collects the repayment automatically in the same transaction.
+5. **Repay and redeem (`REPAID` -> `CLOSED`):** On the due date, the buyer locks 100% face value in `tLKR` inside the `repay` validator. Whoever holds the invoice NFT burns it (`-1`) and collects the repayment in the same transaction.
 
 ### Concrete Numbered Example
 
@@ -180,6 +180,8 @@ We ran the full contract lifecycle on **Cardano Preprod** and verified every tra
 We kept the hackathon scope focused and want to be transparent about what is simplified today:
 
 - **Midnight to Cardano relay:** Right now the Next.js backend reads Midnight's public registry (`GET /status/:id`) and then signs `mintAndList` on Cardano. Because every Cardano invoice NFT uses Midnight's 32-byte `id` as its asset name, anyone can publicly audit that every listed token matches a confirmed Midnight entry. When native Midnight-Cardano cross-chain verification is available, this relay step becomes trustless.
+- **Duplicate check scope:** The invoice `id` includes the supplier's Cardano address, so the same invoice uploaded from a different wallet would get a different `id`, and invoices sold outside ABC aren't covered. In production each supplier is verified and tied to one address.
+- **What Cardano shows:** Settlement is public, so wallet addresses, the sale price and the repayment amount can be seen on Cardano. Company names and invoice details can't.
 - **Demo buyer signing key:** `DEMO_BUYER_SK` is kept in `midnight-service/.env` so the **Confirm (ZK Proof)** button works smoothly during a live demo. In production, each corporate buyer generates and signs proofs inside its own Midnight wallet.
 - **Single-listing buys:** The UI buys one invoice listing per transaction. A production upgrade to `market.ak` would tag payment outputs with `invoice_name` (or enforce a single script input) to guard against double satisfaction in batched buys.
 - **Fiat LKR settlement & regulation:** The prototype uses `tLKR` on Preprod. Because tradable invoice tokens resemble short-term debt instruments, production launch pairs with a licensed Sri Lankan finance company for regulated investor onboarding and real LKR settlement.
@@ -276,4 +278,4 @@ Unlisted YouTube walkthrough (2-4 minutes) — link will be added once recorded.
 ### Sources
 1. Ministry of Industries, Sri Lanka — [National SME Strategy Framework 2026](https://www.industry.gov.lk/web/wp-content/uploads/2026/05/National-SME-Strategy-Framework-2026-MAY-5.pdf)
 2. Sunday Times (Sri Lanka), 6 July 2025 — [Access to finance stalls MSMEs in Sri Lanka, says CB Governor](https://www.sundaytimes.lk/250706/business-times/access-to-finance-stalls-msmes-in-sri-lanka-says-cb-governor-602988.html)
-3. IFC / World Bank — [MSME Finance Gap in Emerging Markets and Developing Economies](https://www.ifc.org/content/dam/ifc/doc/2026/msme-finance-gap-in-emerging-markets-and-developing-economies.pdf) · [World Bank SME Finance Overview](https://www.worldbank.org/en/topic/smefinance)
+3. IFC / World Bank — [MSME Finance Gap in Emerging Markets and Developing Economies](https://www.ifc.org/content/dam/ifc/doc/2026/msme-finance-gap-in-emerging-markets-and-developing-economies.pdf) (2026 edition)
