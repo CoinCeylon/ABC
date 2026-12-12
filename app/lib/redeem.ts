@@ -12,14 +12,17 @@ import {
   fixScriptDataHash,
   nonCollateralUtxos,
   pickCollateral,
+  picking,
   freshUtxos,
+  settledCoins,
+  submit,
+  utxosAt,
 } from "./cardano";
 
 /** Repayment coins still waiting for this invoice. Anyone can send the contract a junk coin, so only
  *  coins holding the full value of a lot count. */
 export async function findRepayments(invoiceId: string, lotFace: number): Promise<UTxO[]> {
-  // Blockfrost answers 404 for an address it hasn't indexed yet: treat that as "not there yet".
-  const coins = await provider.fetchAddressUTxOs(REPAY_ADDR).catch(() => [] as UTxO[]);
+  const coins = await utxosAt(REPAY_ADDR);
   return coins.filter((u) => {
     const paid = Number(u.output.amount.find((a) => a.unit === TLKR)?.quantity ?? 0);
     if (!u.output.plutusData || paid < lotFace) return false;
@@ -41,17 +44,21 @@ export async function redeemLots(
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const repaid = await findRepayments(invoiceId, lotFace);
   const me = await wallet.getChangeAddress();
+  const mine = await freshUtxos(wallet); // first: it may wait for an earlier transaction
   const col = await pickCollateral(wallet);
-  const coins = nonCollateralUtxos(await freshUtxos(wallet), col);
+  const coins = nonCollateralUtxos(mine, col);
+  const repaid = await settledCoins(
+    () => findRepayments(invoiceId, lotFace),
+    (found) => found.length >= lots // the buyer may have repaid seconds ago
+  );
 
   const txHex = await buildSkippingSpent(async (usable) => {
     // coins another investor has just collected are skipped: there is one for every lot
     const payments = repaid.filter(usable).slice(0, lots);
     if (payments.length < lots) {
       throw new Error(
-        "The repayment isn't confirmed on Cardano yet (a block takes about 20 seconds). Try Collect again in a minute."
+        "The repayment still isn't confirmed on Cardano. Nothing was sent. Try Collect again in a few minutes."
       );
     }
 
@@ -71,11 +78,11 @@ export async function redeemLots(
       .mintRedeemerValue(mConStr1([])) // BurnInvoice
       .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
       .changeAddress(me) // the repaid tLKR lands here
-      .selectUtxosFrom(coins.filter(usable))
+      .selectUtxosFrom(coins.filter(usable), ...picking(0))
       .complete();
     return tx.txHex;
   });
 
   const signedTx = await wallet.signTx(await fixScriptDataHash(txHex), true);
-  return wallet.submitTx(signedTx);
+  return submit(wallet, signedTx);
 }

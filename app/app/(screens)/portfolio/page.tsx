@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useWallet } from "@meshsdk/react";
 import { CheckCircle2, Loader2, Tag, Wallet } from "lucide-react";
 import { listInvoices, recordEvent } from "@/lib/api";
+import { plainError } from "@/lib/errors";
 import { redeemLots } from "@/lib/redeem";
-import { INVOICE_POLICY, isCardanoConfigured } from "@/lib/cardano";
+import { isCardanoConfigured, lotsHeld } from "@/lib/cardano";
 import { LOTS, isLotInvoice, lotFace, lotWord, lotsSold, position } from "@/lib/lots";
 import type { InvoiceRecord } from "@/lib/types";
 import {
@@ -49,15 +50,11 @@ export default function PortfolioPage() {
     setLoading(true);
     try {
       const invList = await listInvoices().catch(() => [] as InvoiceRecord[]);
-      const held = new Map<string, number>();
+      let held = new Map<string, number>();
       let me: string | null = null;
       if (connected && wallet && isCardanoConfigured()) {
         me = await wallet.getChangeAddress();
-        for (const a of await wallet.getAssets()) {
-          if (a.policyId.toLowerCase() === INVOICE_POLICY.toLowerCase()) {
-            held.set(a.assetName.toLowerCase(), Number(a.quantity));
-          }
-        }
+        held = await lotsHeld(wallet);
       }
 
       const nextItems: PortfolioItem[] = [];
@@ -111,7 +108,7 @@ export default function PortfolioPage() {
       showToast({
         type: "error",
         title: "Failed to load portfolio",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setLoading(false);
@@ -155,7 +152,7 @@ export default function PortfolioPage() {
       showToast({
         type: "error",
         title: "Collect failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setCollectingId(null);

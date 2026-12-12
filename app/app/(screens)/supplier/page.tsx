@@ -10,6 +10,7 @@ import {
   recordEvent,
   type CompaniesResponse,
 } from "@/lib/api";
+import { plainError } from "@/lib/errors";
 import { takeBackLots } from "@/lib/buy";
 import {
   LOTS,
@@ -45,7 +46,7 @@ function defaultDueDate(daysAhead = 90): string {
 export default function SupplierPage() {
   const { connected, wallet } = useWallet();
   const { showToast } = useToast();
-  const { triggerBalanceRefresh } = useWalletRefresh();
+  const { triggerBalanceRefresh, refreshTick } = useWalletRefresh();
 
   const [companies, setCompanies] = useState<CompaniesResponse>({
     suppliers: [
@@ -119,7 +120,7 @@ export default function SupplierPage() {
       showToast({
         type: "error",
         title: "Failed to load invoices",
-        message: e instanceof Error ? e.message : String(e),
+        message: plainError(e),
       });
     } finally {
       setLoadingList(false);
@@ -128,7 +129,7 @@ export default function SupplierPage() {
 
   useEffect(() => {
     void loadList();
-  }, [loadList]);
+  }, [loadList, refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -197,7 +198,7 @@ export default function SupplierPage() {
       showToast({
         type: "error",
         title: "Upload failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setSubmitting(false);
@@ -228,7 +229,7 @@ export default function SupplierPage() {
       showToast({
         type: "error",
         title: "Upload again failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setBusyId(null);
@@ -268,7 +269,7 @@ export default function SupplierPage() {
       showToast({
         type: "error",
         title: "Taking the unsold lots back failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setBusyId(null);

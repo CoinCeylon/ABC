@@ -130,6 +130,7 @@ To run the whole Cardano flow on Preprod with two test investors (about 10 minut
 ```bash
 app/node_modules/.bin/tsx scripts/test-lots.ts                                  # lot rules, offline
 app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-flow.ts        # real Preprod transactions
+app/node_modules/.bin/tsx --env-file=app/.env.local scripts/test-fast.ts        # the same, clicking as fast as possible
 ```
 
 ### 3. Midnight proof server & `midnight-service` (port 4000)

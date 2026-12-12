@@ -6,8 +6,12 @@ import {
   REPAY_ADDR,
   TLKR,
   assertCardanoConfigured,
+  assertEnoughTlkr,
   freshUtxos,
+  picking,
+  submit,
 } from "./cardano";
+import { findRepayments } from "./redeem";
 
 export async function repay(
   wallet: IWallet,
@@ -28,6 +32,12 @@ export async function repay(
   const changeAddr = await wallet.getChangeAddress();
   const utxos = await freshUtxos(wallet);
 
+  // Never pay twice: if this invoice's repayment is already in the contract, report that one.
+  const paid = await findRepayments(invoiceId, perLot);
+  if (paid.length >= LOTS) return paid[0].input.txHash;
+
+  assertEnoughTlkr(utxos, faceValue);
+
   const tx = new MeshTxBuilder({ fetcher: provider });
   tx.setNetwork("preprod");
   for (let i = 0; i < LOTS; i++) {
@@ -36,9 +46,9 @@ export async function repay(
   }
   await tx
     .changeAddress(changeAddr)
-    .selectUtxosFrom(utxos)
+    .selectUtxosFrom(utxos, ...picking(LOTS))
     .complete();
 
   const signedTx = await wallet.signTx(tx.txHex);
-  return wallet.submitTx(signedTx);
+  return submit(wallet, signedTx);
 }

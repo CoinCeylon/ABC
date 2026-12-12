@@ -16,11 +16,16 @@ import {
   PLATFORM_ADDR,
   TLKR,
   assertCardanoConfigured,
+  assertEnoughTlkr,
   buildSkippingSpent,
   fixScriptDataHash,
   nonCollateralUtxos,
   pickCollateral,
+  picking,
   freshUtxos,
+  settledCoins,
+  submit,
+  utxosAt,
 } from "./cardano";
 import { lotWord } from "./lots";
 import { split } from "./pricing";
@@ -32,10 +37,7 @@ export async function findLots(
   price: number // price of one lot; a lot at any other price is skipped
 ): Promise<UTxO[]> {
   const seller = deserializeAddress(sellerAddr).pubKeyHash;
-  // Blockfrost answers 404 when nothing is there (any more)
-  const coins = await provider
-    .fetchAddressUTxOs(MARKET_ADDR, INVOICE_POLICY + invoiceId)
-    .catch(() => [] as UTxO[]);
+  const coins = await utxosAt(MARKET_ADDR, INVOICE_POLICY + invoiceId);
   return coins.filter((u) => {
     if (!u.output.plutusData) return false;
     try {
@@ -71,10 +73,15 @@ export async function buyLots(
 ): Promise<string> {
   assertCardanoConfigured();
 
-  const listed = await findLots(invoiceId, sellerAddr, lotPrice);
   const me = await wallet.getChangeAddress();
+  const mine = await freshUtxos(wallet); // first: it may wait for an earlier transaction
+  assertEnoughTlkr(mine, lotPrice * lots);
   const col = await pickCollateral(wallet);
-  const coins = nonCollateralUtxos(await freshUtxos(wallet), col);
+  const coins = nonCollateralUtxos(mine, col);
+  const listed = await settledCoins(
+    () => findLots(invoiceId, sellerAddr, lotPrice),
+    (found) => found.length >= lots // an offer made seconds ago may still be on its way
+  );
   const { toSupplier: toSeller, toPlatform } = split(lotPrice);
 
   const txHex = await buildSkippingSpent(async (usable) => {
@@ -105,13 +112,13 @@ export async function buyLots(
       .txOut(me, [{ unit: INVOICE_POLICY + invoiceId, quantity: String(lots) }])
       .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
       .changeAddress(me)
-      .selectUtxosFrom(coins.filter(usable))
+      .selectUtxosFrom(coins.filter(usable), ...picking(3))
       .complete();
     return tx.txHex;
   });
 
   const signedTx = await wallet.signTx(await fixScriptDataHash(txHex), true);
-  return wallet.submitTx(signedTx);
+  return submit(wallet, signedTx);
 }
 
 /** Put lots I own up for sale to other investors: each goes into the market contract at my price. */
@@ -124,14 +131,15 @@ export async function offerLots(
   assertCardanoConfigured();
 
   const me = await wallet.getChangeAddress();
+  const coins = await freshUtxos(wallet);
   const tx = new MeshTxBuilder({ fetcher: provider });
   tx.setNetwork("preprod");
   for (let i = 0; i < lots; i++) {
     tx.txOut(MARKET_ADDR, [{ unit: INVOICE_POLICY + invoiceId, quantity: "1" }])
       .txOutInlineDatumValue(mConStr0([deserializeAddress(me).pubKeyHash, price, invoiceId])); // MarketDatum
   }
-  await tx.changeAddress(me).selectUtxosFrom(await freshUtxos(wallet)).complete();
-  return wallet.submitTx(await wallet.signTx(tx.txHex));
+  await tx.changeAddress(me).selectUtxosFrom(coins, ...picking(lots)).complete();
+  return submit(wallet, await wallet.signTx(tx.txHex));
 }
 
 /** Take my own lots at this price back out of the market: a supplier's unsold lots, or a resale offer. */
@@ -144,7 +152,11 @@ export async function takeBackLots(
   assertCardanoConfigured();
 
   const me = await wallet.getChangeAddress();
-  const unsold = await findLots(invoiceId, me, price);
+  const coins = await freshUtxos(wallet); // first: it may wait for an earlier transaction
+  const unsold = await settledCoins(
+    () => findLots(invoiceId, me, price),
+    (found) => found.length === expected // someone may have bought one seconds ago
+  );
   if (unsold.length === 0) {
     throw new Error(
       "None of this wallet's lots are in the market at that price. Connect the wallet that listed them."
@@ -171,9 +183,9 @@ export async function takeBackLots(
     .requiredSignerHash(deserializeAddress(me).pubKeyHash)
     .txInCollateral(col.input.txHash, col.input.outputIndex, col.output.amount, col.output.address)
     .changeAddress(me)
-    .selectUtxosFrom(nonCollateralUtxos(await freshUtxos(wallet), col))
+    .selectUtxosFrom(nonCollateralUtxos(coins, col), ...picking(1))
     .complete();
 
   const signedTx = await wallet.signTx(await fixScriptDataHash(tx.txHex), true);
-  return wallet.submitTx(signedTx);
+  return submit(wallet, signedTx);
 }

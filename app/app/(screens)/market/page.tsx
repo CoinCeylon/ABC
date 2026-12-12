@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
 import { Loader2, Lock, ShieldCheck, TrendingUp } from "lucide-react";
 import { listMarket, recordEvent } from "@/lib/api";
+import { plainError } from "@/lib/errors";
 import { buyLots } from "@/lib/buy";
 import { lotFace, lotPrice, lotWord, splitLots } from "@/lib/lots";
 import type { MarketListing } from "@/lib/types";
@@ -14,7 +15,7 @@ import { useWalletRefresh } from "@/components/Providers";
 export default function MarketPage() {
   const { connected, wallet } = useWallet();
   const { showToast } = useToast();
-  const { triggerBalanceRefresh } = useWalletRefresh();
+  const { triggerBalanceRefresh, refreshTick } = useWalletRefresh();
 
   const [listings, setListings] = useState<MarketListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +31,7 @@ export default function MarketPage() {
       showToast({
         type: "error",
         title: "Failed to load market",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setLoading(false);
@@ -39,7 +40,7 @@ export default function MarketPage() {
 
   useEffect(() => {
     void loadMarket();
-  }, [loadMarket]);
+  }, [loadMarket, refreshTick]);
 
   const lotsLeft = (l: MarketListing) => l.lots - l.lotsSold;
   const picked = (l: MarketListing) => Math.min(picks[l.id] ?? 1, lotsLeft(l));
@@ -87,7 +88,7 @@ export default function MarketPage() {
       showToast({
         type: "error",
         title: "Fund transaction failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setFundingId(null);

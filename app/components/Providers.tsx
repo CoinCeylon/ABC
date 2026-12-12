@@ -1,7 +1,9 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { MeshProvider } from "@meshsdk/react";
+import { sendUnsent } from "@/lib/api";
+import { lastTxConfirmed } from "@/lib/cardano";
 import { ToastProvider } from "./Toast";
 
 interface WalletRefreshContextValue {
@@ -21,7 +23,14 @@ export function useWalletRefresh() {
 export function Providers({ children }: { children: React.ReactNode }) {
   const [refreshTick, setRefreshTick] = useState(0);
   const triggerBalanceRefresh = useCallback(() => {
-    setRefreshTick((t) => t + 1);
+    const refresh = () => setRefreshTick((t) => t + 1);
+    refresh();
+    void lastTxConfirmed().then((ok) => ok && refresh()); // and again once Cardano has confirmed it
+  }, []);
+
+  // save anything an earlier visit couldn't
+  useEffect(() => {
+    void sendUnsent().then((saved) => saved > 0 && setRefreshTick((t) => t + 1));
   }, []);
 
   return (

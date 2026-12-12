@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CardanoWallet, useWallet } from "@meshsdk/react";
 import { RefreshCw, Coins } from "lucide-react";
-import { TLKR, isCardanoConfigured } from "@/lib/cardano";
+import { TLKR, isCardanoConfigured, walletBalances } from "@/lib/cardano";
 import { useWalletRefresh } from "./Providers";
 
 export function WalletBar() {
@@ -21,16 +21,12 @@ export function WalletBar() {
     }
     setLoading(true);
     try {
-      const balances = await wallet.getBalance();
-      const lovelaceItem = balances.find((b) => b.unit === "lovelace");
-      const lovelace = lovelaceItem ? Number(lovelaceItem.quantity) : 0;
+      const balances = await walletBalances(wallet);
+      const lovelace = balances.get("lovelace") ?? 0;
       setAdaBalance((lovelace / 1_000_000).toFixed(2));
 
       if (isCardanoConfigured()) {
-        const tlkrItem = balances.find((b) => b.unit === TLKR);
-        setTlkrBalance(
-          tlkrItem ? Number(tlkrItem.quantity).toLocaleString() : "0"
-        );
+        setTlkrBalance((balances.get(TLKR.toLowerCase()) ?? 0).toLocaleString());
       } else {
         setTlkrBalance("—");
       }

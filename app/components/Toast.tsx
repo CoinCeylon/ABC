@@ -4,10 +4,12 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useState,
 } from "react";
-import { CheckCircle2, AlertCircle, ExternalLink, X } from "lucide-react";
+import { CheckCircle2, AlertCircle, ExternalLink, Loader2, X } from "lucide-react";
 import { explorerTxUrl } from "@/lib/cardano";
+import { onWaiting } from "@/lib/pending";
 
 export interface ToastItem {
   id: string;
@@ -25,6 +27,9 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [waiting, setWaiting] = useState(false);
+
+  useEffect(() => onWaiting(setWaiting), []);
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -45,6 +50,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       <div className="fixed bottom-4 right-4 z-50 flex w-full max-w-md flex-col gap-2 px-4 sm:px-0">
+        {waiting && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950 shadow-lg"
+          >
+            <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-brand-teal" />
+            <div>
+              <p className="text-sm font-semibold">Waiting for Cardano</p>
+              <p className="mt-0.5 text-[13px]">
+                An earlier transaction is still being confirmed, usually within a minute. This step
+                carries on by itself, so keep this page open.
+              </p>
+            </div>
+          </div>
+        )}
         {toasts.map((t) => (
           <div
             key={t.id}

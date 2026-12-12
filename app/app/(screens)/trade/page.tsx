@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@meshsdk/react";
 import { listInvoices, listTrade, recordEvent } from "@/lib/api";
+import { plainError } from "@/lib/errors";
 import { buyLots, offerLots, takeBackLots } from "@/lib/buy";
-import { INVOICE_POLICY, isCardanoConfigured } from "@/lib/cardano";
+import { isCardanoConfigured, lotsHeld } from "@/lib/cardano";
 import { fairLot, lotFace, lotWord } from "@/lib/lots";
 import type { InvoiceRecord, Offer, TradeListing } from "@/lib/types";
 import { PageHeader, Stats, TxLink, btn, money } from "@/components/ui";
@@ -33,13 +34,7 @@ export default function TradePage() {
     try {
       setItems(await listTrade());
       if (connected && wallet && isCardanoConfigured()) {
-        const lots: Record<string, number> = {};
-        for (const a of await wallet.getAssets()) {
-          if (a.policyId.toLowerCase() === INVOICE_POLICY.toLowerCase()) {
-            lots[a.assetName.toLowerCase()] = Number(a.quantity);
-          }
-        }
-        setHeld(lots);
+        setHeld(Object.fromEntries(await lotsHeld(wallet)));
         setRecords(await listInvoices());
         setMe(await wallet.getChangeAddress());
       } else {
@@ -50,7 +45,7 @@ export default function TradePage() {
       showToast({
         type: "error",
         title: "Failed to load the trade screen",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setLoading(false);
@@ -91,7 +86,7 @@ export default function TradePage() {
       showToast({
         type: "error",
         title: failed,
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setBusy(null);

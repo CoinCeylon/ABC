@@ -13,11 +13,25 @@ import {
   MARKET_ADDR,
   assertCardanoConfigured,
   fixScriptDataHash,
+  freshUtxos,
+  mintTxOf,
   nonCollateralUtxos,
+  picking,
+  submit,
 } from "./cardano";
 
+// One at a time, so two invoices confirmed together don't compete for the platform's coins
+let queue: Promise<unknown> = Promise.resolve();
+const minted = new Map<string, string>(); // invoice id -> mint transaction, until Blockfrost knows about it
+
 /** Mint all lots of one invoice and list each as its own coin, so investors can buy them separately. */
-export async function mintAndList(
+export function mintAndList(...args: Parameters<typeof mint>): Promise<string> {
+  const next = queue.then(() => mint(...args));
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+async function mint(
   invoiceId: string,
   supplierAddr: string,
   lotPrice: number
@@ -58,6 +72,12 @@ export async function mintAndList(
     throw new Error("Platform wallet has no addresses");
   }
 
+  const coins = await freshUtxos(wallet); // waits for the platform's last transaction
+
+  // Never mint twice: an earlier attempt may have gone through without the app hearing back
+  const earlier = minted.get(invoiceId) ?? (await mintTxOf(INVOICE_POLICY + invoiceId));
+  if (earlier) return earlier;
+
   const collateral = await wallet.getCollateral();
   const col = collateral[0];
   if (!col) {
@@ -88,10 +108,12 @@ export async function mintAndList(
       col.output.address
     )
     .changeAddress(me)
-    .selectUtxosFrom(nonCollateralUtxos(await wallet.getUtxos(), col))
+    .selectUtxosFrom(nonCollateralUtxos(coins, col), ...picking(LOTS))
     .complete();
 
   const fixedHex = await fixScriptDataHash(tx.txHex);
   const signedTx = await wallet.signTx(fixedHex);
-  return wallet.submitTx(signedTx); // returns the tx hash
+  const txHash = await submit(wallet, signedTx);
+  minted.set(invoiceId, txHash);
+  return txHash; // returns the tx hash
 }

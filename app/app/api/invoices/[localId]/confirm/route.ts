@@ -11,15 +11,42 @@ import { NextResponse } from "next/server";
 import { confirmOnMidnight, midnightStatus } from "../../../../../lib/midnightClient";
 import { isLotInvoice, lotPrice } from "../../../../../lib/lots";
 import { mintAndList } from "../../../../../lib/mintAndList";
+import { plainError } from "../../../../../lib/errors";
 import { getInvoice, updateInvoice } from "../../../../../lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// The rules in invoice.compact. Only these mean the invoice itself is refused; anything else (a slow proof
+// server, a lost connection) is temporary, and the buyer can try again.
+const REFUSALS = [
+  "Invoice already registered",
+  "Buyer is not approved",
+  "This invoice is not addressed to this buyer",
+  "Amount must be positive",
+  "Due date is more than 120 days away",
+];
+
+// Invoices being confirmed right now. Without this, a second click after reloading the page would be
+// refused by Midnight as a duplicate and mark a good invoice REJECTED.
+const confirming = new Set<string>();
+
 type Ctx = { params: Promise<{ localId: string }> };
 
 export async function POST(req: Request, { params }: Ctx) {
   const { localId } = await params;
+  if (confirming.has(localId)) {
+    return NextResponse.json({ error: "This invoice is already being confirmed. It takes a minute or two." }, { status: 409 });
+  }
+  confirming.add(localId);
+  try {
+    return await confirm(req, localId);
+  } finally {
+    confirming.delete(localId);
+  }
+}
+
+async function confirm(req: Request, localId: string) {
   let inv = getInvoice(localId);
   if (!inv) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -47,6 +74,10 @@ export async function POST(req: Request, { params }: Ctx) {
       if (reason.includes("not reachable")) {
         return NextResponse.json({ error: reason }, { status: 503 }); // service down: leave it DRAFT
       }
+      if (!REFUSALS.includes(reason)) {
+        console.error(`Midnight confirm failed for ${localId}:`, reason);
+        return NextResponse.json({ error: "Midnight couldn't finish the proof this time. The invoice is unchanged: wait a minute and confirm again." }, { status: 502 });
+      }
       inv = updateInvoice(localId, { status: "REJECTED", rejectReason: reason });
       return NextResponse.json(inv, { status: 422 });
     }
@@ -67,7 +98,7 @@ export async function POST(req: Request, { params }: Ctx) {
     return NextResponse.json(inv);
   } catch (e) {
     return NextResponse.json(
-      { error: `Confirmed on Midnight, but listing on Cardano failed: ${e instanceof Error ? e.message : String(e)}`, invoice: inv },
+      { error: `Confirmed on Midnight, but listing on Cardano failed: ${plainError(e)} Confirm again to retry only this step.`, invoice: inv },
       { status: 502 },
     );
   }

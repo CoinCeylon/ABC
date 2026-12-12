@@ -10,6 +10,7 @@ import {
   recordEvent,
   type CompaniesResponse,
 } from "@/lib/api";
+import { plainError } from "@/lib/errors";
 import { LOTS, isLotInvoice, lotWord, lotsSold } from "@/lib/lots";
 import { repay } from "@/lib/repay";
 import type { InvoiceRecord } from "@/lib/types";
@@ -32,7 +33,7 @@ function isRealTx(tx?: string | null): tx is string {
 export default function BuyerPage() {
   const { connected, wallet } = useWallet();
   const { showToast } = useToast();
-  const { triggerBalanceRefresh } = useWalletRefresh();
+  const { triggerBalanceRefresh, refreshTick } = useWalletRefresh();
 
   const [buyers, setBuyers] = useState<CompaniesResponse["buyers"]>([]);
   const [selectedBuyerId, setSelectedBuyerId] = useState<string>("");
@@ -59,7 +60,7 @@ export default function BuyerPage() {
       showToast({
         type: "error",
         title: "Failed to load buyer invoices",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setLoading(false);
@@ -68,7 +69,7 @@ export default function BuyerPage() {
 
   useEffect(() => {
     void loadList();
-  }, [loadList]);
+  }, [loadList, refreshTick]);
 
   // hidden unless the buyer ticks the box; a retry keeps the earlier choice
   const namePicked = (inv: InvoiceRecord) =>
@@ -90,7 +91,7 @@ export default function BuyerPage() {
       showToast({
         type: "error",
         title: "Midnight Confirmation Rejected",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setConfirmingId(null);
@@ -134,7 +135,7 @@ export default function BuyerPage() {
       showToast({
         type: "error",
         title: "Repayment failed",
-        message: err instanceof Error ? err.message : String(err),
+        message: plainError(err),
       });
     } finally {
       setRepayingId(null);

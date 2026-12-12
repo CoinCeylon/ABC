@@ -143,6 +143,9 @@ The investor market (`GET /api/market`) and trade screen (`GET /api/trade`) stri
 - **The bridge is the platform.** Cardano can't read Midnight state yet, so the platform reads the Midnight registry and then mints. The registry is public, so anyone can check that every minted token name is a registered Midnight id. When a trustless bridge exists, this step can move on-chain.
 - **One transaction at a time.** midnight-service queues Midnight transactions (`serial` in `src/util.ts`) so they don't compete for the same wallet coins.
 
+- **Transactions sent close together.** Cardano needs up to a minute to confirm a transaction, and until then Blockfrost and the wallet still list the coins it spent. The app remembers those coins (`app/lib/pending.ts`) and makes the next transaction wait, showing a notice.
+- **Nothing is paid or minted twice.** Before repaying or minting, the app checks whether Cardano already has that repayment or token. If a transaction goes through but saving it fails, the browser keeps it and saves it on the next visit.
+- **Only Midnight's own rules reject an invoice.** A temporary failure, such as a slow proof server, leaves the invoice as it was so the buyer can try again.
 - **No logins yet.** The prototype has one shared `GET /api/invoices` for the supplier, buyer and portfolio screens, so anyone who can open the app can read the full records. In production each company signs in and sees only its own invoices.
 - **Trade records come from the app.** The chain decides who owns which lot. The list of offers and past trades is the app's own record of its transactions, so an offer made outside the app isn't shown.
 - **Offers end at repayment.** After the buyer repays, a seller takes unsold lots back and collects on them.
