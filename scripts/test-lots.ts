@@ -1,6 +1,6 @@
 // scripts/test-lots.ts : offline checks of the lot rules (no network, no wallet)
 // Run from the repo root: app/node_modules/.bin/tsx scripts/test-lots.ts
-import { applyEvent, cashReceived, fairLot, lotsSold, LOTS, position, splitLots, type InvoiceEvent } from "../app/lib/lots";
+import { applyEvent, cashReceived, fairLot, lotsSold, LOTS, position, splitLots, suggestedPrice, type InvoiceEvent } from "../app/lib/lots";
 import type { InvoiceRecord } from "../app/lib/types";
 
 let failed = 0;
@@ -42,6 +42,9 @@ check("offering more lots than you own is refused", refuses(held, offer("o", 4, 
 check("offering lots you never had is refused", refuses(held, offer("o", 1, 98_000, "eve")));
 check("a price above the payout, zero or part-rupee is refused", [100_001, 0, 98_000.5].every((p) => refuses(held, offer("o", 1, p))));
 check("the supplier can't resell at the first sale price", refuses(held, offer("o", 1, 97_041, "sup")) && !refuses(held, offer("o", 1, 98_000, "sup")));
+const dayOne = { ...base, dueDate: new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10) };
+dayOne.price = fairLot(dayOne) * LOTS;
+check("the sell form never suggests a refused price", suggestedPrice(dayOne, "ann") === fairLot(dayOne) && suggestedPrice(dayOne, "sup") === fairLot(dayOne) + 1);
 const open = run(held, offer("o1", 2, 98_000));
 check("lots already offered can't be offered twice", refuses(open, offer("o2", 2, 99_000)) && !refuses(open, offer("o2", 1, 99_000)));
 check("buying at another price or from another seller is refused", refuses(open, resale("r", 1, 97_000, "ann", "ben")) && refuses(open, resale("r", 1, 98_000, "ben", "cat")));

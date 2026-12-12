@@ -79,8 +79,16 @@ export function offerProblem(
   if (!Number.isInteger(price) || price < 1) return "The price must be a whole number above 0";
   if (price > most) return `A lot pays out ${most.toLocaleString("en-US")} tLKR, so nobody would pay more than that`;
   // the contract can't tell these apart from the supplier's own unsold lots
-  if (seller === inv.supplierAddr && price === lotPrice(inv)) return "Choose a price different from the first sale price";
+  if (seller === inv.supplierAddr && price === lotPrice(inv)) {
+    return `This wallet is also the supplier, whose unsold lots use exactly ${price.toLocaleString("en-US")} tLKR. Pick any other price, even 1 tLKR more or less`;
+  }
   return null;
+}
+
+/** The price the sell form starts with: fair value, or 1 tLKR more if this seller can't use that one. */
+export function suggestedPrice(inv: Parameters<typeof fairLot>[0] & Parameters<typeof offerProblem>[0], seller: string): number {
+  const fair = fairLot(inv);
+  return offerProblem(inv, fair, seller) ? fair + 1 : fair;
 }
 
 // What the screens report after a wallet transaction succeeds.

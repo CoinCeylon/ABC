@@ -11,6 +11,7 @@ import {
   offerProblem,
   position,
   returnAt,
+  suggestedPrice,
 } from "@/lib/lots";
 import { split } from "@/lib/pricing";
 import type { InvoiceRecord, Offer, TradeListing } from "@/lib/types";
@@ -256,7 +257,7 @@ export function SellForm({
   }
 
   const lots = Math.min(wanted, free);
-  const price = typed === null ? fairLot(item) : Number(typed);
+  const price = typed === null ? suggestedPrice(item, me) : Number(typed);
   const problem = offerProblem(item, price, me);
   const each = problem ? 0 : split(price).toSupplier;
   const gain = (each - mine.perLot) * lots;
