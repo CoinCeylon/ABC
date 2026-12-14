@@ -23,7 +23,7 @@ One story, start to finish: **Lanka Packaging** sells LKR 1,000,000 of cartons t
 | 2:10–2:50 | **Buy some lots, then the rest** (best from a second wallet). Sign in Lace; show the bar move to "10 of 10"; show one tx on Cardanoscan with outputs to the supplier (99%) and the platform (1%) | "Each purchase pays the supplier in the same transaction, less a 1% fee. Several investors can fund one invoice, and nobody can take two lots for the price of one: the contract counts them. Lanka Packaging has its cash today, with no loan on its books." |
 | *Optional, 10 s* | **Trade.** Show the price board and the rising fair value line | "Investors aren't locked in. They can sell a lot to another investor before the due date, and its value climbs every day." |
 | 2:50–3:15 | **Buyer → Repay**, then **Portfolio → Collect.** Show the burn tx | "On the due date Ceylon Fresh pays LKR 1,000,000 into the repay contract. Each investor burns their lots and collects their share. No collection agent, no reconciliation." |
-| 3:15–3:30 | Closing card: architecture diagram + repo URL | "Midnight keeps the business data private and blocks double financing. Cardano makes the invoice liquid and the payout automatic. ABC: Anchor-Backed Credit, private invoice financing for SMEs." |
+| 3:15–3:30 | Closing card: architecture diagram + repo URL | "Midnight keeps the business data private and blocks double financing. Cardano makes the invoice liquid and the payout safe. ABC: Anchor-Backed Credit, private invoice financing for SMEs." |
 
 ## If something is slow
 - A Midnight proof plus transaction takes about a minute. Record it in full, then cut the wait down in editing and show a small "proof generating, ~1 min" caption.

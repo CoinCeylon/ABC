@@ -3,7 +3,7 @@
 ABC (Anchor-Backed Credit) is private invoice financing on two chains, each with one job:
 
 - **Midnight** answers "is this invoice real, confirmed by an approved buyer, and never financed before?" without revealing the invoice.
-- **Cardano** holds the invoice as 10 equal lot tokens that investors can buy, and pays out automatically when the buyer repays.
+- **Cardano** holds the invoice as 10 equal lot tokens that investors can buy, and pays each lot's holder once the buyer has repaid.
 
 A small platform backend connects them, and it only acts on Cardano after Midnight has said yes.
 
