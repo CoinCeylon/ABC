@@ -12,6 +12,8 @@ Private invoice financing for Sri Lankan SMEs on Cardano and Midnight
 [![Aiken Tests](https://img.shields.io/badge/Aiken_tests-23%2F23_passing-16a34a?style=flat-square)](contracts/cardano/validators)
 [![License](https://img.shields.io/badge/License-Apache_2.0-475569?style=flat-square)](LICENSE)
 
+**[Watch the demo video (3:50)](https://youtu.be/j90-m3NLNYQ)**
+
 [How it works](#how-it-works) · [Screenshots](#application-screenshots) · [Architecture](#system-architecture) · [Cardano & Midnight contracts](#how-cardano-and-midnight-work-together) · [Live Preprod transactions](#verified-on-cardano-preprod) · [Setup](#running-locally) · [Demo script](docs/demo-script.md)
 
 </div>
@@ -340,7 +342,7 @@ Open `http://localhost:3000`, connect **Lace (Preprod)** in the top bar, and use
 
 ## Demo Video
 
-Unlisted YouTube walkthrough (2-4 minutes) — link will be added once recorded. See [`docs/demo-script.md`](docs/demo-script.md) for the walkthrough steps.
+[Watch the demo on YouTube](https://youtu.be/j90-m3NLNYQ) (3:50). The walkthrough steps are in [`docs/demo-script.md`](docs/demo-script.md).
 
 ---
 
