@@ -3,7 +3,7 @@
 | File | Use |
 |---|---|
 | `invoice.compact` | Main contract: approved-buyer proof (Merkle tree), invoice rules, no-double-financing registry, amount band |
-| `invoice-minimal.compact` | Fallback: only the private hash + no-double-financing registry |
+| `invoice-minimal.compact` | Minimal version, kept for reference: only the private hash + no-double-financing registry |
 
 Targets Compact language 0.29 (compiler 0.37.0). Compile from the repo root, inside WSL:
 

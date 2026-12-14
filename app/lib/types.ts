@@ -1,4 +1,4 @@
-// SHARED between Person A (screens, Cardano) and Person B (backend). Tell the other person before changing.
+// Types shared by the screens, the API routes and the Cardano code.
 import type { Grade } from "./pricing";
 
 export type Status =

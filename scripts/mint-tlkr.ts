@@ -1,4 +1,4 @@
-// scripts/mint-tlkr.ts : run once on Thursday or Friday.
+// scripts/mint-tlkr.ts : run once to create the test token.
 // Creates 50,000,000 tLKR in the platform wallet and prints env vars for app/.env.local.
 // Run: app\node_modules\.bin\tsx --env-file=app/.env.local scripts/mint-tlkr.ts
 import {

@@ -1,4 +1,4 @@
-// app/lib/mintAndList.ts : SERVER ONLY. Called by Person B's API after Midnight confirms.
+// app/lib/mintAndList.ts : SERVER ONLY. Called by the confirm route after Midnight confirms.
 import {
   MeshWallet,
   MeshTxBuilder,

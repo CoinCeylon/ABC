@@ -2,7 +2,7 @@
 //   1. midnight-service runs confirmInvoice (zero-knowledge proof).
 //      Duplicate invoice -> REJECTED "Invoice already registered".
 //   2. Double-check the public Midnight registry.
-//   3. Only then mint the invoice's lot tokens on Cardano and list them (Person A's mintAndList).
+//   3. Only then mint the invoice's lot tokens on Cardano and list them.
 // Body (optional): { showBuyer: true } if the buyer lets investors see its company name. The name is only
 // ever shown in the app; it never goes to Midnight or Cardano.
 // Returns the updated InvoiceRecord. If minting fails, the invoice stays CONFIRMED and this

@@ -1,4 +1,4 @@
-// FALLBACK contract: use only if invoice.compact can't be made to work by Saturday night.
+// Minimal version of invoice.compact, kept for reference. The app uses invoice.compact.
 // Keeps the core Midnight value: the invoice is hashed privately inside a zero-knowledge
 // circuit, and the same invoice can never be registered (financed) twice.
 // No approved-buyer tree and no amount band: the backend supplies those instead.

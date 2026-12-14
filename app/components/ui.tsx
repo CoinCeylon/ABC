@@ -3,7 +3,7 @@ import { ExternalLink, Loader2, Minus, Plus } from "lucide-react";
 import { explorerTxUrl } from "@/lib/cardano";
 import type { Status } from "@/lib/types";
 
-// Shared building blocks for the four screens.
+// Shared building blocks for the screens.
 
 const BTN =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-teal disabled:cursor-not-allowed disabled:opacity-60";

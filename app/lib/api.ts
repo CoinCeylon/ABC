@@ -1,4 +1,4 @@
-// Client-side API wrapper for Person B's live Next.js backend routes.
+// Client-side API wrapper for the Next.js API routes.
 
 import type { InvoiceEvent } from "./lots";
 import type { Grade } from "./pricing";

@@ -14,7 +14,7 @@ Private invoice financing for Sri Lankan SMEs on Cardano and Midnight
 
 **[Watch the demo video (3:50)](https://youtu.be/j90-m3NLNYQ)**
 
-[How it works](#how-it-works) · [Screenshots](#application-screenshots) · [Architecture](#system-architecture) · [Cardano & Midnight contracts](#how-cardano-and-midnight-work-together) · [Live Preprod transactions](#verified-on-cardano-preprod) · [Setup](#running-locally) · [Demo script](docs/demo-script.md)
+[How it works](#how-it-works) · [Screenshots](#application-screenshots) · [Architecture](#system-architecture) · [Cardano & Midnight contracts](#how-cardano-and-midnight-work-together) · [Live Preprod transactions](#verified-on-cardano-preprod) · [Setup](#running-locally) · [Demo walkthrough](docs/demo-walkthrough.md)
 
 </div>
 
@@ -285,7 +285,7 @@ We kept the hackathon scope focused and want to be transparent about what is sim
 | Midnight proving service | Node.js, Express (`:4000`), Midnight.js 6.0.0, Proof Server 9.0.2 | [`midnight-service/`](midnight-service/) |
 | Web dashboard & bridge | Next.js 15, React, TypeScript, Tailwind CSS, Mesh SDK 1.8.14, Lace | [`app/`](app/) |
 | Cardano Preprod scripts | `tsx`, Blockfrost API (`mint-tlkr.ts`, `test-lots.ts`, `test-flow.ts`, `test-fast.ts`) | [`scripts/`](scripts/) |
-| Documentation & media | Architecture doc, demo script, logo, screenshots | [`docs/`](docs/) |
+| Documentation & media | Architecture doc, demo walkthrough, logo, screenshots | [`docs/`](docs/) |
 
 ---
 
@@ -342,7 +342,7 @@ Open `http://localhost:3000`, connect **Lace (Preprod)** in the top bar, and use
 
 ## Demo Video
 
-[Watch the demo on YouTube](https://youtu.be/j90-m3NLNYQ) (3:50). The walkthrough steps are in [`docs/demo-script.md`](docs/demo-script.md).
+[Watch the demo on YouTube](https://youtu.be/j90-m3NLNYQ) (3:50). The walkthrough steps are in [`docs/demo-walkthrough.md`](docs/demo-walkthrough.md).
 
 ---
 
